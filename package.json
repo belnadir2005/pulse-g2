@@ -1,0 +1,29 @@
+{
+  "name": "pulse-g2",
+  "private": true,
+  "version": "2.0.0",
+  "description": "PulseG2 — Glanceable AI, 16kHz Voice & Bidirectional Telegram HUD for Even Realities G2 Smart Glasses",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:web": "vite --port 5173 --strictPort",
+    "dev:api": "node server/index.mjs",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4173",
+    "test": "vitest run",
+    "pack": "npm run build && evenhub pack app.json dist -o pulse-g2.ehpk",
+    "simulate": "evenhub-simulator -g http://localhost:5173"
+  },
+  "dependencies": {
+    "@evenrealities/even_hub_sdk": "^0.0.16"
+  },
+  "devDependencies": {
+    "@evenrealities/evenhub-cli": "^0.2.0",
+    "@evenrealities/evenhub-simulator": "^0.9.5",
+    "jsdom": "^25.0.1",
+    "typescript": "^5.7.2",
+    "vite": "^5.4.11",
+    "vitest": "^2.1.8"
+  }
+}

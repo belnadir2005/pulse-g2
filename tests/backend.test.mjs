@@ -1,0 +1,197 @@
+// @vitest-environment node
+import http from 'node:http'
+import { describe, expect, it, afterEach, vi } from 'vitest'
+import { extractEnvDefaults, maskSecret, parseEnvContent } from '../server/env.mjs'
+import { parseTelegramCommand } from '../server/telegram.mjs'
+import { createPulseG2Handler } from '../server/app.mjs'
+import { encodePcm16ToWav, synthesizeDemoPcm16, uint8ToBase64 } from '../src/audio/pcmWav'
+
+async function startTestServer(env = {}) {
+  const { handler } = createPulseG2Handler(env)
+  const server = http.createServer((req, res) => {
+    void handler(req, res)
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  const addr = server.address()
+  return {
+    baseUrl: `http://127.0.0.1:${addr.port}`,
+    close: () => new Promise(resolve => server.close(() => resolve())),
+  }
+}
+
+describe('PulseG2 Backend Server (/api/*) & .env Security', () => {
+  const originalFetch = globalThis.fetch
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch
+    vi.restoreAllMocks()
+  })
+
+  it('parses .env files cleanly and masks secrets without exposing raw keys', () => {
+    const parsed = parseEnvContent(`
+      # Comment line
+      TELEGRAM_BOT_TOKEN="999888777:AAExampleSecretToken"
+      GEMINI_API_KEY=TEST_GEMINI_KEY_123456789
+      VIP_HANDLES=@elena_cto, @boss
+    `)
+    const defaults = extractEnvDefaults(parsed)
+    expect(defaults.telegramBotToken).toBe('999888777:AAExampleSecretToken')
+    expect(defaults.aiProvider).toBe('gemini')
+    expect(defaults.aiApiKey).toBe('TEST_GEMINI_KEY_123456789')
+    expect(defaults.vipHandles).toEqual(['@elena_cto', '@boss'])
+    expect(maskSecret(defaults.telegramBotToken)).toBe('9998...oken')
+  })
+
+  it('parses bidirectional Telegram bot commands (/brief, /shield, /cue, /vip)', () => {
+    expect(parseTelegramCommand('/brief')).toMatchObject({ command: 'brief' })
+    expect(parseTelegramCommand('/shield on')).toMatchObject({ command: 'shield', state: 'on' })
+    expect(parseTelegramCommand('/shield off')).toMatchObject({ command: 'shield', state: 'off' })
+    expect(parseTelegramCommand('/cue Book flight at 18:00')).toMatchObject({
+      command: 'cue',
+      text: 'Book flight at 18:00',
+    })
+    expect(parseTelegramCommand('/vip @elena_cto')).toMatchObject({ command: 'vip', arg: '@elena_cto' })
+    expect(parseTelegramCommand('Hello world')).toBeNull()
+  })
+
+  it('serves /api/health, /api/config (masked), /api/ai/triage, and /api/stt without leaking secrets', async () => {
+    const srv = await startTestServer({
+      TELEGRAM_BOT_TOKEN: '123456:AASuperSecretTokenValue',
+      GEMINI_API_KEY: '',
+    })
+
+    try {
+      const healthRes = await originalFetch(`${srv.baseUrl}/api/health`)
+      const health = await healthRes.json()
+      expect(health.ok).toBe(true)
+      expect(health.capabilities.telegramConfigured).toBe(true)
+      expect(health.capabilities.telegramSource).toBe('env')
+
+      const cfgRes = await originalFetch(`${srv.baseUrl}/api/config`)
+      const cfgText = await cfgRes.text()
+      const cfg = JSON.parse(cfgText)
+      expect(cfg.hasTelegramToken).toBe(true)
+      // Raw secret MUST NEVER appear in GET /api/config response!
+      expect(cfgText).not.toContain('AASuperSecretTokenValue')
+
+      // Action-Intent extraction via /api/ai/triage
+      const triageRes = await originalFetch(`${srv.baseUrl}/api/ai/triage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          rawText: 'Move 4pm call to 5:30? Need rollback before demo.',
+          targetLang: 'FR',
+          handle: '@elena_cto',
+        }),
+      })
+      const triage = await triageRes.json()
+      expect(triage.ok).toBe(true)
+      expect(triage.result.priority).toBe('URGENT')
+      expect(triage.result.actionIntent?.chipLabel).toContain('17:30')
+
+      // 16 kHz PCM WAV -> /api/stt voice pipeline
+      const wav = encodePcm16ToWav(synthesizeDemoPcm16(200))
+      const sttRes = await originalFetch(`${srv.baseUrl}/api/stt`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          audioBase64: uint8ToBase64(wav),
+          mimeType: 'audio/wav',
+          browserTranscript: 'On my way, confirmed for 5:30!',
+          targetLang: 'AR',
+          workflow: 'reply',
+          activeSender: '@elena_cto',
+        }),
+      })
+      const stt = await sttRes.json()
+      expect(stt.ok).toBe(true)
+      expect(stt.transcript).toContain('5:30')
+      expect(stt.translatedText.toLowerCase()).toContain('tariq')
+    } finally {
+      await srv.close()
+    }
+  })
+
+  it('proxies /api/telegram/test, /api/telegram/updates (messages + commands), and /api/telegram/send cleanly', async () => {
+    const srv = await startTestServer({
+      TELEGRAM_BOT_TOKEN: '555:MockBotToken',
+    })
+
+    globalThis.fetch = async (input, init) => {
+      const url = String(input)
+      if (url.startsWith('https://api.telegram.org/bot555:MockBotToken/getMe')) {
+        return new Response(JSON.stringify({
+          ok: true,
+          result: { id: 555, username: 'pulseg2_demo_bot', first_name: 'PulseG2' },
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (url.startsWith('https://api.telegram.org/bot555:MockBotToken/getUpdates')) {
+        return new Response(JSON.stringify({
+          ok: true,
+          result: [
+            {
+              update_id: 101,
+              message: {
+                chat: { id: 4242 },
+                from: { first_name: 'Nadir', username: 'nadir' },
+                text: '/cue Review pitch deck before 18:00',
+                date: 1732500000,
+              },
+            },
+            {
+              update_id: 102,
+              message: {
+                chat: { id: 4242 },
+                from: { first_name: 'Elena', username: 'elena_cto' },
+                text: 'Move 4pm call to 5:30?',
+                date: 1732500010,
+              },
+            },
+          ],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (url.startsWith('https://api.telegram.org/bot555:MockBotToken/sendMessage')) {
+        return new Response(JSON.stringify({
+          ok: true,
+          result: { message_id: 888 },
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      return originalFetch(input, init)
+    }
+
+    try {
+      const testRes = await originalFetch(`${srv.baseUrl}/api/telegram/test`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      })
+      const testJson = await testRes.json()
+      expect(testJson.ok).toBe(true)
+      expect(testJson.bot.username).toBe('pulseg2_demo_bot')
+
+      const updRes = await originalFetch(`${srv.baseUrl}/api/telegram/updates`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ offset: 0 }),
+      })
+      const updJson = await updRes.json()
+      expect(updJson.ok).toBe(true)
+      expect(updJson.nextOffset).toBe(103)
+      expect(updJson.commands.length).toBe(1)
+      expect(updJson.commands[0].command).toBe('cue')
+      expect(updJson.items.length).toBe(1)
+      expect(updJson.items[0].handle).toBe('@elena_cto')
+
+      const sendRes = await originalFetch(`${srv.baseUrl}/api/telegram/send`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chatId: 4242, text: 'Confirmed for 17:30!' }),
+      })
+      const sendJson = await sendRes.json()
+      expect(sendJson.ok).toBe(true)
+      expect(sendJson.messageId).toBe(888)
+    } finally {
+      await srv.close()
+    }
+  })
+})

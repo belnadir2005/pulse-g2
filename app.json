@@ -1,0 +1,29 @@
+{
+  "package_id": "com.nadirbelarbi.pulseg2",
+  "edition": "202601",
+  "name": "PulseG2",
+  "version": "2.0.0",
+  "min_app_version": "2.2.10",
+  "min_sdk_version": "0.0.16",
+  "entrypoint": "index.html",
+  "permissions": [
+    {
+      "name": "network",
+      "desc": "Route Telegram Bot API, AI triage/translation, and 16 kHz speech-to-text cleanly through the PulseG2 backend without exposing API keys in the WebView client.",
+      "whitelist": [
+        "http://localhost:8787",
+        "http://127.0.0.1:8787",
+        "https://api.telegram.org",
+        "https://generativelanguage.googleapis.com",
+        "https://openrouter.ai"
+      ]
+    },
+    {
+      "name": "g2-microphone",
+      "desc": "Capture 16 kHz mono PCM speech from Even G2 temple microphones for voice replies, live lens translation, and voice cue cards."
+    }
+  ],
+  "supported_languages": [
+    "en"
+  ]
+}

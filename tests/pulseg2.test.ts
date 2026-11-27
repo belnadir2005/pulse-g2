@@ -138,28 +138,76 @@ describe('Action-Intent Extraction, Voice Confirmation & Telegram Commands', () 
     expect(controller.getSnapshot().replyDrawerOpen).toBe(true)
     expect(controller.getSnapshot().selectedReplyIndex).toBe(0)
 
-    // Tap 2 arms 3-second Hardware Undo Guard (has NOT sent yet!)
+    // Tap 2 arms Default-NO Safety Gate (has NOT sent yet!)
     await controller.handleSingleTap()
     expect(controller.getSnapshot().pendingUndoSend).not.toBeNull()
-    expect(controller.getSnapshot().frame.body).toContain('SENDING TO')
+    expect(controller.getSnapshot().pendingUndoSend?.timeoutBehavior).toBe('cancel')
+    expect(controller.getSnapshot().frame.body).toContain('CONFIRM ->')
+    expect(controller.getSnapshot().sendMessageCallCount).toBe(0)
     expect(controller.getSnapshot().messages[0].repliedWith).toBeUndefined()
 
-    // Scroll IMMEDIATELY cancels outbound send safely!
+    // Scroll IMMEDIATELY cancels outbound send safely (0 bytes sent!)
     controller.handleScroll(1)
     expect(controller.getSnapshot().pendingUndoSend).toBeNull()
+    expect(controller.getSnapshot().sendMessageCallCount).toBe(0)
+    expect(controller.getSnapshot().cancelledSendCount).toBe(1)
     expect(controller.getSnapshot().messages[0].repliedWith).toBeUndefined()
     expect(controller.getSnapshot().cues.length).toBe(initialCueCount)
 
-    // Re-open, select action, then Tap again during Undo Guard -> SEND NOW + Auto-Pin Cue!
-    await controller.handleSingleTap() // clear undo flash
+    // Re-open, select action, then Tap again during Safety Gate -> SEND NOW + Auto-Pin Cue!
+    await controller.handleSingleTap() // clear cancel flash
     await controller.handleSingleTap() // open drawer
-    await controller.handleSingleTap() // arm 3s Undo Guard
+    await controller.handleSingleTap() // arm Safety Gate
     await controller.handleSingleTap() // SEND NOW!
     const snap = controller.getSnapshot()
     expect(snap.pendingUndoSend).toBeNull()
+    expect(snap.sendMessageCallCount).toBe(1)
+    expect(snap.lastAlertToSendMs).not.toBeNull()
     expect(snap.messages[0].repliedWith).toBeTruthy()
     expect(snap.messages[0].actionExecuted).toBe(true)
     expect(snap.cues.length).toBe(initialCueCount + 1)
+    controller.cleanup()
+  })
+
+  it('expires Default-NO voice/translated drafts with ZERO sendMessage calls and displays EN meaning', async () => {
+    const controller = new PulseG2Controller()
+    // Select French card (@marc_design, index 1)
+    controller.handleScroll(1)
+    await controller.startVoiceCapture()
+    await controller.finishVoiceCapture('On my way, confirmed for tomorrow meeting!')
+
+    const draft = controller.getSnapshot().pendingVoiceDraft
+    expect(draft).not.toBeNull()
+    expect(draft?.replyLang).toBe('FR')
+    expect(draft?.backTranslation).toContain('On my way')
+    expect(controller.getSnapshot().frame.body).toContain('MEANING:')
+
+    // Arm Default-NO gate with a fast 450ms window and let it EXPIRE with zero user input
+    controller.queueReplyWithUndo(draft!.targetMsgId, draft!.replyText, 450, { forceDefaultNo: true })
+    expect(controller.getSnapshot().pendingUndoSend?.timeoutBehavior).toBe('cancel')
+    await new Promise(r => setTimeout(r, 700))
+
+    const afterExpiry = controller.getSnapshot()
+    expect(afterExpiry.pendingUndoSend).toBeNull()
+    expect(afterExpiry.sendMessageCallCount).toBe(0)
+    expect(afterExpiry.cancelledSendCount).toBeGreaterThanOrEqual(1)
+    expect(afterExpiry.messages[1].repliedWith).toBeUndefined()
+    controller.cleanup()
+  })
+
+  it('records real AI triage latency and Alert->Sent timing metrics', async () => {
+    const controller = new PulseG2Controller()
+    await controller.ingestIncomingMessage({
+      sender: 'Ops',
+      handle: '@ops_lead',
+      rawText: 'Move 4pm call to 5:30? Need fix before demo.',
+    })
+    expect(controller.getSnapshot().lastTriageLatencyMs).toBeGreaterThanOrEqual(1)
+    const topId = controller.getSnapshot().messages[0].id
+    controller.queueActionWithUndo(topId, 3000)
+    await controller.commitPendingUndoSend()
+    expect(controller.getSnapshot().sendMessageCallCount).toBe(1)
+    expect(controller.getSnapshot().lastAlertToSendMs).toBeGreaterThanOrEqual(100)
     controller.cleanup()
   })
 

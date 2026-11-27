@@ -213,11 +213,11 @@ export function buildHudFrame(state: BuildHudInput): HudFrame {
   const urgentCount = state.messages.filter(m => m.priority === 'URGENT' && !m.repliedWith).length
   const tgBadge = state.telegramConnected ? 'TG:LIVE' : 'TG:DEMO'
   const micBadge = state.pendingUndoSend
-    ? `UNDO:${Math.max(1, Math.ceil(state.pendingUndoSend.remainingMs / 1000))}s`
+    ? `${state.pendingUndoSend.timeoutBehavior === 'cancel' ? 'CONFIRM' : 'UNDO'}:${Math.max(1, Math.ceil(state.pendingUndoSend.remainingMs / 1000))}s`
     : state.micActive
       ? `MIC ${renderLevelBar(state.audioRms)}`
       : state.pendingVoiceDraft
-        ? 'VOICE:CONFIRM'
+        ? 'VOICE:DRAFT'
         : `LANG:${state.targetLang}`
 
   const headerRaw = `PULSEG2 [${state.mode}]  ${tgBadge}  ${micBadge}  ${state.clockStr}`
@@ -227,17 +227,25 @@ export function buildHudFrame(state: BuildHudInput): HudFrame {
     const u = state.pendingUndoSend
     const secs = Math.max(1, Math.ceil(u.remainingMs / 1000))
     const pct = Math.max(0, Math.min(100, Math.round((u.remainingMs / Math.max(1, u.totalMs)) * 100)))
+    const isDefaultNo = u.timeoutBehavior === 'cancel'
+    const headline = isDefaultNo
+      ? `CONFIRM -> ${u.targetHandle} (${secs}s=CANCEL) ${renderLevelBar(pct)}`
+      : `SENDING -> ${u.targetHandle} IN ${secs}s... ${renderLevelBar(pct)}`
     const cueNote = u.isActionIntent && u.actionCueTitle
-      ? `\n+ Auto-Pin Cue: ${u.actionCueTitle}`
-      : ''
+      ? `\n+ Pin Cue: ${u.actionCueTitle}`
+      : u.actionSummary
+        ? `\n(${wrapHudLines(u.actionSummary, 40, 1)})`
+        : ''
     const bodyRaw = [
-      `SENDING TO ${u.targetHandle} IN ${secs}s... ${renderLevelBar(pct)}`,
+      headline,
       `"${wrapHudLines(u.replyText, 40, 1)}"${cueNote}`,
     ].join('\n')
     return {
       header,
       body: sanitizeForG2Lvgl(bodyRaw, state.lvglSafeAscii),
-      footer: 'Scroll: UNDO CANCEL  |  Tap: SEND NOW  |  2xTap: exit',
+      footer: isDefaultNo
+        ? 'Tap: SEND NOW  |  Scroll/Wait: CANCEL (0 sent)'
+        : 'Scroll: UNDO (0 sent)  |  Tap: SEND NOW',
       mode: state.mode,
       replyDrawerOpen: false,
       micActive: false,
@@ -274,18 +282,20 @@ export function buildHudFrame(state: BuildHudInput): HudFrame {
 
   if (state.pendingVoiceDraft) {
     const d = state.pendingVoiceDraft
-    const langTag = d.replyLang && d.replyLang !== d.detectedLang
-      ? `${d.detectedLang}->${d.replyLang}`
-      : d.detectedLang
+    const isTranslated = Boolean(d.replyLang && d.replyLang !== d.detectedLang)
+    const langTag = isTranslated ? `${d.detectedLang}->${d.replyLang}` : d.detectedLang
+    const meaningLine = isTranslated
+      ? `MEANING: "${wrapHudLines(d.backTranslation || d.transcript, 33, 1)}"`
+      : `HEARD: "${wrapHudLines(d.transcript, 36, 1)}"`
     const bodyRaw = [
       `VOICE DRAFT -> ${d.targetHandle} [${langTag}]`,
-      `HEARD: "${wrapHudLines(d.transcript, 36, 1)}"`,
       `SEND:  "${wrapHudLines(d.replyText, 36, 1)}"`,
+      meaningLine,
     ].join('\n')
     return {
       header,
       body: sanitizeForG2Lvgl(bodyRaw, state.lvglSafeAscii),
-      footer: 'Tap: CONFIRM (3s Undo)  |  Scroll: cancel  |  2xTap: exit',
+      footer: 'Tap: ARM CONFIRM (Default-NO) | Scroll: cancel',
       mode: state.mode,
       replyDrawerOpen: false,
       micActive: false,

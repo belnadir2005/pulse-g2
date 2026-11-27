@@ -79,8 +79,9 @@ export function mountCompanionUi(controller: PulseG2Controller) {
       <main>
         <section class="demo-strip" aria-label="Judge Instant Demo Controls">
           <div class="demo-strip-meta">
-            <div class="demo-strip-title">1-Click Hackathon Judge Showcase (Works With Zero API Keys or Live Bot):</div>
+            <div class="demo-strip-title">Action Chips + Default-NO Safety Gate (Works With Live Bot or Zero Keys):</div>
             <div class="demo-step-status" id="demo-step-status" role="status" aria-live="polite"></div>
+            <div id="metrics-readout" style="font-size:0.75rem;color:var(--er-muted);font-family:ui-monospace,Consolas,monospace;">sendMessage calls: 0 · Cancelled safely: 0 · AI triage: -- · Alert→Sent: --</div>
           </div>
           <div class="demo-strip-actions">
             <button type="button" class="btn btn-green" id="btn-demo-20s">▶ Run 20s Judge Demo Sequence</button>
@@ -280,6 +281,11 @@ export function mountCompanionUi(controller: PulseG2Controller) {
                     <label class="check-label" for="cfg-lvgl-ascii">
                       <input type="checkbox" id="cfg-lvgl-ascii" name="lvglSafeAscii" checked />
                       <span>Enforce G2 LVGL-safe ASCII/Latin glyph transliteration (prevents missing-glyph boxes on glasses)</span>
+                    </label>
+
+                    <label class="check-label" for="cfg-auto-send">
+                      <input type="checkbox" id="cfg-auto-send" name="autoSendOnTimeout" />
+                      <span>Enable hands-free auto-send when Undo countdown expires (unchecked = Default-NO Safe Mode: timeout cancels with 0 bytes sent)</span>
                     </label>
 
                     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
@@ -643,6 +649,7 @@ export function mountCompanionUi(controller: PulseG2Controller) {
         aiProvider: (fd.get('aiProvider') as AiProvider) || 'heuristic',
         aiModel: String(fd.get('aiModel') || 'gemini-3-flash-preview').trim(),
         lvglSafeAscii: fd.get('lvglSafeAscii') !== null,
+        autoSendOnTimeout: fd.get('autoSendOnTimeout') !== null,
         vipHandles: vipList,
         backendUrl: String(fd.get('backendUrl') || '').trim(),
       },
@@ -722,6 +729,7 @@ export function mountCompanionUi(controller: PulseG2Controller) {
     if (document.activeElement !== vipInput) vipInput.value = snap.settings.vipHandles.join(', ')
     if (document.activeElement !== backendUrlInput) backendUrlInput.value = snap.settings.backendUrl
     ;(document.getElementById('cfg-lvgl-ascii') as HTMLInputElement).checked = snap.settings.lvglSafeAscii
+    ;(document.getElementById('cfg-auto-send') as HTMLInputElement).checked = snap.settings.autoSendOnTimeout
     ;(document.getElementById('rep-1') as HTMLInputElement).value = snap.settings.quickReplies[0]
     ;(document.getElementById('rep-2') as HTMLInputElement).value = snap.settings.quickReplies[1]
     ;(document.getElementById('rep-3') as HTMLInputElement).value = snap.settings.quickReplies[2]
@@ -785,36 +793,48 @@ export function mountCompanionUi(controller: PulseG2Controller) {
       envBannerText.textContent = 'Backend Offline — run `npm run dev` to enable `.env` auto-loading & server-side Telegram/AI/STT proxy.'
     }
 
-    // 20s Demo status
+    // 20s Demo status + Real-time instrumentation readout
     demo20Btn.textContent = snap.demoRunning ? '■ Stop 20s Demo Sequence' : '▶ Run 20s Judge Demo Sequence'
     document.getElementById('demo-step-status')!.textContent = snap.demoStepLabel
+    const triageStr = snap.lastTriageLatencyMs !== null ? `${snap.lastTriageLatencyMs}ms` : '--'
+    const e2eStr = snap.lastAlertToSendMs !== null ? `${(snap.lastAlertToSendMs / 1000).toFixed(1)}s` : '--'
+    document.getElementById('metrics-readout')!.textContent =
+      `sendMessage calls: ${snap.sendMessageCallCount} · Cancelled safely (0 bytes): ${snap.cancelledSendCount} · AI triage: ${triageStr} · Alert→Sent: ${e2eStr}`
 
-    // Voice Confirm Bar (NEVER blind-sends!)
+    // Voice Confirm Bar (Default-NO: requires explicit confirmation + shows EN meaning on translations!)
     const voiceBar = document.getElementById('voice-confirm-bar')!
     if (snap.pendingVoiceDraft) {
       voiceBar.hidden = false
       const d = snap.pendingVoiceDraft
-      const langBadge = d.replyLang && d.replyLang !== d.detectedLang
+      const isTranslated = Boolean(d.replyLang && d.replyLang !== d.detectedLang)
+      const langBadge = isTranslated
         ? `${d.detectedLang} → ${d.replyLang} Auto-Match`
         : d.detectedLang
       document.getElementById('voice-confirm-title')!.textContent =
         `Voice Draft -> ${d.targetHandle} [${langBadge} · ${d.engine}]`
-      document.getElementById('voice-confirm-detail')!.textContent =
-        `Heard: "${d.transcript}"  →  Will send: "${d.replyText}"`
+      document.getElementById('voice-confirm-detail')!.textContent = isTranslated
+        ? `Will send (${d.replyLang}): "${d.replyText}"  |  EN meaning: "${d.backTranslation || d.transcript}"`
+        : `Heard: "${d.transcript}"  →  Will send: "${d.replyText}"`
     } else {
       voiceBar.hidden = true
     }
 
-    // 3-Second Hardware Undo Guard Bar
+    // Hardware Safety Gate / Undo Window Bar
     const undoBar = document.getElementById('undo-send-bar')!
     if (snap.pendingUndoSend) {
       undoBar.hidden = false
       const u = snap.pendingUndoSend
       const secs = (u.remainingMs / 1000).toFixed(1)
-      document.getElementById('undo-send-title')!.textContent =
-        `3s Hardware Undo Guard — Sending to ${u.targetHandle} in ${secs}s...`
-      document.getElementById('undo-send-detail')!.textContent =
-        `"${u.replyText}"${u.isActionIntent && u.actionCueTitle ? `  (+ Auto-Pin Cue: ${u.actionCueTitle})` : ''}`
+      const isDefaultNo = u.timeoutBehavior === 'cancel'
+      document.getElementById('undo-send-title')!.textContent = isDefaultNo
+        ? `Default-NO Safety Gate — Tap SEND NOW or auto-cancels in ${secs}s (0 bytes sent)`
+        : `Undo Window — Sending to ${u.targetHandle} in ${secs}s (Scroll = UNDO, 0 bytes sent)`
+      const metaParts = [
+        `"${u.replyText}"`,
+        u.isActionIntent && u.actionCueTitle ? `(+ Pin Cue: ${u.actionCueTitle})` : '',
+        u.actionSummary ? `[${u.actionSummary}]` : '',
+      ].filter(Boolean)
+      document.getElementById('undo-send-detail')!.textContent = metaParts.join('  ')
     } else {
       undoBar.hidden = true
     }

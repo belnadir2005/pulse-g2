@@ -50,6 +50,7 @@ export interface VoiceDraft {
   targetHandle: string
   transcript: string
   replyText: string
+  backTranslation?: string
   translatedText: string
   detectedLang: string
   replyLang: string
@@ -63,6 +64,8 @@ export interface PendingUndoSend {
   replyText: string
   isActionIntent: boolean
   actionCueTitle?: string
+  actionSummary?: string
+  timeoutBehavior: 'cancel' | 'send'
   remainingMs: number
   totalMs: number
 }
@@ -102,6 +105,7 @@ export interface AppSettings {
   quickReplies: [string, string, string]
   lvglSafeAscii: boolean
   vipOnlyInQuiet: boolean
+  autoSendOnTimeout: boolean
   vipHandles: string[]
   backendUrl: string
 }

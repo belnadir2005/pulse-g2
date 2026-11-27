@@ -191,6 +191,24 @@ html, body {
   display: none !important;
 }
 
+/* 3-Second Hardware Undo Send Guard Banner */
+.undo-send-bar {
+  background: rgba(251, 191, 36, 0.14);
+  border: 1px solid var(--er-amber);
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.undo-send-bar[hidden] {
+  display: none !important;
+}
+
 /* 1:1 576x288 G2 Micro-LED Optical Preview Stage */
 .hud-stage {
   background: var(--er-surface);

@@ -126,7 +126,7 @@ describe('Action-Intent Extraction, Voice Confirmation & Telegram Commands', () 
     expect(location?.chipLabel).toContain('LAB 204')
   })
 
-  it('executes 1-tap action chip on G2 to BOTH send reply AND auto-pin Cue Card', async () => {
+  it('protects 1-tap action with 3s Hardware Undo Guard: Scroll cancels safely, Tap sends + pins Cue', async () => {
     const controller = new PulseG2Controller()
     const initialCueCount = controller.getSnapshot().cues.length
     const firstMsg = controller.getSnapshot().messages[0]
@@ -138,38 +138,62 @@ describe('Action-Intent Extraction, Voice Confirmation & Telegram Commands', () 
     expect(controller.getSnapshot().replyDrawerOpen).toBe(true)
     expect(controller.getSnapshot().selectedReplyIndex).toBe(0)
 
-    // Tap 2 executes 1-tap action -> sends confirmation AND creates Cue Card
+    // Tap 2 arms 3-second Hardware Undo Guard (has NOT sent yet!)
     await controller.handleSingleTap()
+    expect(controller.getSnapshot().pendingUndoSend).not.toBeNull()
+    expect(controller.getSnapshot().frame.body).toContain('SENDING TO')
+    expect(controller.getSnapshot().messages[0].repliedWith).toBeUndefined()
+
+    // Scroll IMMEDIATELY cancels outbound send safely!
+    controller.handleScroll(1)
+    expect(controller.getSnapshot().pendingUndoSend).toBeNull()
+    expect(controller.getSnapshot().messages[0].repliedWith).toBeUndefined()
+    expect(controller.getSnapshot().cues.length).toBe(initialCueCount)
+
+    // Re-open, select action, then Tap again during Undo Guard -> SEND NOW + Auto-Pin Cue!
+    await controller.handleSingleTap() // clear undo flash
+    await controller.handleSingleTap() // open drawer
+    await controller.handleSingleTap() // arm 3s Undo Guard
+    await controller.handleSingleTap() // SEND NOW!
     const snap = controller.getSnapshot()
-    expect(snap.replyDrawerOpen).toBe(false)
+    expect(snap.pendingUndoSend).toBeNull()
     expect(snap.messages[0].repliedWith).toBeTruthy()
     expect(snap.messages[0].actionExecuted).toBe(true)
     expect(snap.cues.length).toBe(initialCueCount + 1)
+    controller.cleanup()
   })
 
-  it('stages Voice Reply for explicit 1-tap confirmation and NEVER blind-sends', async () => {
+  it('stages Voice Reply with auto-matched sender language + 3s Undo Guard (never blind-sends)', async () => {
     const controller = new PulseG2Controller()
+    // Select seeded French message (@marc_design, index 1)
+    controller.handleScroll(1)
+    expect(controller.getSnapshot().messages[controller.getSnapshot().selectedMsgIndex].sourceLang).toBe('FR')
+
     await controller.startVoiceCapture()
     controller.handleEvenHubEvent({ audioEvent: { audioPcm: synthesizeDemoPcm16(100) } })
-    await controller.finishVoiceCapture('Tell Elena I am rolling back right now')
+    await controller.finishVoiceCapture('On my way, confirmed for tomorrow meeting!')
 
     const staged = controller.getSnapshot()
     expect(staged.pendingVoiceDraft).not.toBeNull()
-    expect(staged.messages[0].repliedWith).toBeUndefined()
+    expect(staged.pendingVoiceDraft?.replyLang).toBe('FR')
+    expect(staged.pendingVoiceDraft?.replyText.toLowerCase()).toContain('demain')
     expect(staged.frame.body).toContain('VOICE DRAFT')
+    expect(staged.frame.body).toContain('EN->FR')
 
-    // Scroll cancels safely without sending
+    // Scroll cancels draft safely without sending
     controller.handleScroll(1)
     expect(controller.getSnapshot().pendingVoiceDraft).toBeNull()
-    expect(controller.getSnapshot().messages[0].repliedWith).toBeUndefined()
 
-    // Second voice capture -> Single Tap confirms & sends!
+    // Second voice capture -> Tap confirms (arms 3s Undo) -> Tap sends immediately!
     await controller.startVoiceCapture()
-    await controller.finishVoiceCapture('Confirmed for 5:30!')
+    await controller.finishVoiceCapture('On my way, thank you!')
     expect(controller.getSnapshot().pendingVoiceDraft).not.toBeNull()
-    await controller.handleSingleTap()
-    expect(controller.getSnapshot().pendingVoiceDraft).toBeNull()
-    expect(controller.getSnapshot().messages[0].repliedWith).toContain('5:30')
+    await controller.handleSingleTap() // arms 3s Undo Guard
+    expect(controller.getSnapshot().pendingUndoSend).not.toBeNull()
+    await controller.handleSingleTap() // SEND NOW
+    expect(controller.getSnapshot().pendingUndoSend).toBeNull()
+    expect(controller.getSnapshot().messages[1].repliedWith).toBeTruthy()
+    controller.cleanup()
   })
 
   it('routes SDK 0.0.16 Left-Temple EventSourceType to Quiet Shield & Language Switch', () => {

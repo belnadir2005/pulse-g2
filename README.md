@@ -1,10 +1,10 @@
-# PulseG2 v2 — Glanceable AI, 16 kHz Voice & Bidirectional Telegram HUD for Even Realities G2
+# PulseG2 v2 — Multilingual Action-Intent, 16 kHz Voice & Remote Telegram HUD for Even Realities G2
 
 > **Built for the Heads Up: Even Realities Hackathon**  
-> **Tracks Targeted:** `Track 04: AI Assistants & Work` + `Special Prize: Best Telegram Integration`  
+> **Tracks Targeted:** `Track 04: AI Assistants & Work` (Primary) + `Track 01: Messaging & News` (Secondary) + `Special Prize: Best Telegram Integration`  
 > **Hardware Target:** Even Realities G2 (`576×288` 4-bit green micro-LED) · `@evenrealities/even_hub_sdk@0.0.16`
 
-**PulseG2 v2** turns **Even Realities G2** smart glasses into an ultra-fast, eyes-up **Action-Intent Telegram HUD, 16 kHz Temple-Mic Voice Pipeline, Multilingual Lens Interpreter (`EN / FR / ES / AR-Latin`), and Remote-Controlled Cue Deck**—backed by a local Node proxy server (`server/`) so API keys never enter the WebView client bundle.
+**PulseG2 v2** turns **Even Realities G2** smart glasses into an ultra-fast, eyes-up **Multilingual Action-Intent Telegram HUD, 16 kHz Voice-to-Sender-Language Pipeline, 3-Second Hardware Undo Guard, and Remote-Controlled Cue Deck**—backed by a local Node proxy server (`server/`) so API keys never enter the WebView client bundle.
 
 ---
 
@@ -27,8 +27,8 @@
 | **Usefulness (30%)** | **Action-Intent Extraction:** Incoming Telegram messages with meeting times, deadlines, or locations (`"Move 4pm call to 5:30?"`, `"Send pitch deck before 6"`) automatically generate a **`[1-TAP: ACCEPT + PIN 17:30 CUE]`** chip—1 tap **both** replies on Telegram **and** pins a Cue Card onto your G2 glasses. |
 | **Read / Write (25%)** | **Deep Bidirectional Telegram + Remote Bot Commands:** Send `/brief`, `/shield on|off`, `/cue <text>`, or `/vip @handle` from your phone to control your glasses remotely—plus 1-tap actions, smart replies, and confirmed voice replies back to Telegram. |
 | **Tech Execution (20%)** | **Zero-Key-Leak Backend Proxy + SDK `0.0.16` Mastery:** All Telegram Bot API, Gemini 3 Flash / OpenRouter AI, and `/api/stt` calls route through `server/` (auto-loading `.env` / `.env.local`). Zero external API URLs or secrets exist in `dist/`. Uses `EventSourceType` (`GLASSES_R`, `GLASSES_L`, `RING`), 6-item `MenuContainerProperty`, 120ms serialized BLE queue, and protobuf zero-value `CLICK_EVENT` safety. |
-| **Display / Voice UX (15%)** | **Real 16 kHz PCM → RIFF/WAV → `/api/stt`:** Captures raw 16 kHz mono PCM from G2 `audioEvent` (with live PC/WebView2 microphone capture fallback in simulator), encodes a 44-byte RIFF/WAVE payload, and runs **Voice Reply**, **Live Lens Interpreter**, and **Voice-to-Cue** with LVGL-safe ASCII/Latinized Arabic in strict 3-zone brightness hierarchy (`textColor` 2 vs 4). |
-| **Safety (10%)** | **Zero Blind-Sends + Quiet Commute Shield:** Voice replies always stage a `VOICE DRAFT` requiring explicit 1-tap confirmation (scroll cancels safely). Quiet Commute Shield silently holds low-priority chatter and only breaks through on `[!URGENT]` / `[!VIP]` alerts. |
+| **Display / Voice UX (15%)** | **Real 16 kHz PCM → RIFF/WAV → Auto-Matched Reply Language:** Captures raw 16 kHz mono PCM from G2 `audioEvent` (with live PC/WebView2 mic capture in simulator), encodes a 44-byte RIFF/WAVE payload, and lets you speak in English while **automatically translating your `VOICE DRAFT` into the sender's language (`FR` / `ES` / `AR` / `EN`)** with LVGL-safe ASCII/Latinized Arabic in strict 3-zone brightness hierarchy (`textColor` 2 vs 4). |
+| **Safety (10%)** | **3-Second Hardware Undo Guard + Zero Blind-Sends + Quiet Commute Shield:** Every outbound action, smart reply, or confirmed voice draft enters a **3-second live hardware countdown** (`Scroll: UNDO CANCEL \| Tap: SEND NOW`) before touching Telegram. Voice replies never blind-send, and Quiet Commute Shield holds low-priority chatter silently while letting `[!URGENT]` / `[!VIP]` alerts break through. |
 
 ---
 

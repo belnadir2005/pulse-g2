@@ -307,6 +307,7 @@ export function createPulseG2Handler(envSource = process.env) {
           mimeType: body.mimeType || 'audio/wav',
           browserTranscript: body.browserTranscript || '',
           targetLang: body.targetLang || 'EN',
+          replyTargetLang: body.replyTargetLang || '',
           workflow: body.workflow || 'reply',
           contextMessage: body.contextMessage || '',
           activeSender: body.activeSender || '',

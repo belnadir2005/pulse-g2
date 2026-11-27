@@ -19,11 +19,24 @@ function parseJsonSafe(raw) {
   }
 }
 
-function buildFallbackVoiceResult({ transcript, targetLang = 'EN', workflow = 'reply', activeSender = '' }) {
+function buildFallbackVoiceResult({
+  transcript,
+  targetLang = 'EN',
+  replyTargetLang = '',
+  workflow = 'reply',
+  activeSender = '',
+}) {
   const spoken = String(transcript || '').trim() || 'On my way, confirmed for 17:30!'
   const detectedLang = detectLanguageCode(spoken)
+  const effectiveReplyLang = ['EN', 'FR', 'ES', 'AR'].includes(String(replyTargetLang || '').toUpperCase())
+    ? String(replyTargetLang).toUpperCase()
+    : detectedLang
   const translatedText = heuristicTranslatePhrase(spoken, targetLang)
-  const cleanReply = clampWords(spoken.replace(/^(uh+|um+|hey|tell\s+\w+\s+)/i, '').trim() || spoken, 12)
+  const stripped = spoken.replace(/^(uh+|um+|hey|tell\s+\w+\s+)/i, '').trim() || spoken
+  const replyBase = effectiveReplyLang !== detectedLang
+    ? heuristicTranslatePhrase(stripped, effectiveReplyLang)
+    : stripped
+  const cleanReply = clampWords(replyBase, 12)
   const cueTitle = workflow === 'cue'
     ? `Voice Cue (${new Date().toTimeString().slice(0, 5)})`
     : activeSender
@@ -33,6 +46,7 @@ function buildFallbackVoiceResult({ transcript, targetLang = 'EN', workflow = 'r
   return {
     transcript: spoken,
     detectedLang,
+    replyLang: effectiveReplyLang,
     cleanReply: cleanReply.slice(0, 64),
     translatedText: translatedText.slice(0, 72),
     cueTitle: cueTitle.slice(0, 32),
@@ -43,7 +57,7 @@ function buildFallbackVoiceResult({ transcript, targetLang = 'EN', workflow = 'r
 
 /**
  * Transcribes 16 kHz mono WAV audio (from G2 temple mic) AND formats it for one of 3 voice workflows:
- * - 'reply': clean, concise reply ready for 1-tap Confirm & Send
+ * - 'reply': clean, concise reply (auto-matched to sender's language!) ready for 1-tap Confirm + 3s Undo Guard
  * - 'translate': LVGL-safe translation into targetLang (EN/FR/ES/AR-Latin)
  * - 'cue': crisp Cue Card title + 2 bullets
  */
@@ -52,6 +66,7 @@ export async function runServerStt({
   mimeType = 'audio/wav',
   browserTranscript = '',
   targetLang = 'EN',
+  replyTargetLang = '',
   workflow = 'reply',
   contextMessage = '',
   activeSender = '',
@@ -65,6 +80,12 @@ export async function runServerStt({
   const langHint = targetLang === 'AR'
     ? 'Latinized Arabic (ASCII Arabizi safe for LVGL display)'
     : targetLang
+  const normReplyLang = ['EN', 'FR', 'ES', 'AR'].includes(String(replyTargetLang || '').toUpperCase())
+    ? String(replyTargetLang).toUpperCase()
+    : ''
+  const replyLangInstruction = normReplyLang
+    ? `Write "cleanReply" naturally in ${normReplyLang} to match the sender's language (no emojis, <= 55 chars).`
+    : 'Write "cleanReply" as a crisp, polished reply in the spoken language (no emojis, <= 55 chars).'
 
   const prompt = [
     'You are the PulseG2 16 kHz Temple Mic Voice Action processor for Even Realities G2 smart glasses.',
@@ -74,7 +95,8 @@ export async function runServerStt({
     'Transcribe the audio accurately (supports EN, FR, ES, AR) and return ONLY valid JSON with:',
     '- "transcript": exact clean transcription of speech.',
     '- "detectedLang": 2-letter code (EN, FR, ES, AR, etc).',
-    '- "cleanReply": crisp, polished reply (<= 55 chars, no emojis) ready to send after user 1-tap confirmation.',
+    `- "replyLang": 2-letter language code of cleanReply (${normReplyLang || 'matching spoken language'}).`,
+    `- "cleanReply": ${replyLangInstruction}`,
     `- "translatedText": natural translation into ${langHint} (<= 65 chars, no emojis).`,
     '- "cueTitle": short cue card title (<= 26 chars).',
     '- "cueLine1": bullet 1 (<= 44 chars).',
@@ -119,9 +141,10 @@ export async function runServerStt({
         return {
           ok: true,
           engine: `gemini-audio-stt:${usedModel}`,
-          ...buildFallbackVoiceResult({ transcript: finalTr, targetLang, workflow, activeSender }),
+          ...buildFallbackVoiceResult({ transcript: finalTr, targetLang, replyTargetLang: normReplyLang, workflow, activeSender }),
           transcript: finalTr,
           detectedLang: String(parsed.detectedLang || detectLanguageCode(finalTr)).toUpperCase().slice(0, 4),
+          replyLang: String(parsed.replyLang || normReplyLang || parsed.detectedLang || detectLanguageCode(finalTr)).toUpperCase().slice(0, 4),
           cleanReply: String(parsed.cleanReply || finalTr).trim().slice(0, 64),
           translatedText: String(parsed.translatedText || finalTr).trim().slice(0, 72),
           cueTitle: String(parsed.cueTitle || 'Voice Cue').trim().slice(0, 32),
@@ -265,9 +288,10 @@ export async function runServerStt({
         return {
           ok: true,
           engine: `${aiProvider}-voice-polish`,
-          ...buildFallbackVoiceResult({ transcript: browserTranscript, targetLang, workflow, activeSender }),
+          ...buildFallbackVoiceResult({ transcript: browserTranscript, targetLang, replyTargetLang: normReplyLang, workflow, activeSender }),
           transcript: String(parsed.transcript || browserTranscript).trim(),
           detectedLang: String(parsed.detectedLang || detectLanguageCode(browserTranscript)).toUpperCase().slice(0, 4),
+          replyLang: String(parsed.replyLang || normReplyLang || parsed.detectedLang || detectLanguageCode(browserTranscript)).toUpperCase().slice(0, 4),
           cleanReply: String(parsed.cleanReply || browserTranscript).trim().slice(0, 64),
           translatedText: String(parsed.translatedText || browserTranscript).trim().slice(0, 72),
           cueTitle: String(parsed.cueTitle || 'Voice Cue').trim().slice(0, 32),
@@ -286,6 +310,7 @@ export async function runServerStt({
     ...buildFallbackVoiceResult({
       transcript: browserTranscript,
       targetLang,
+      replyTargetLang: normReplyLang,
       workflow,
       activeSender,
     }),

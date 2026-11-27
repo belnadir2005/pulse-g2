@@ -95,8 +95,19 @@ export function mountCompanionUi(controller: PulseG2Controller) {
             <div id="voice-confirm-detail" style="font-size:0.84rem;color:var(--er-text);"></div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-green" id="btn-voice-confirm">✓ Confirm &amp; Send to Telegram</button>
+            <button type="button" class="btn btn-green" id="btn-voice-confirm">✓ Confirm &amp; Queue (3s Undo)</button>
             <button type="button" class="btn btn-danger" id="btn-voice-cancel">✕ Cancel Draft</button>
+          </div>
+        </section>
+
+        <section class="undo-send-bar" id="undo-send-bar" hidden aria-label="3-Second Hardware Undo Send Guard">
+          <div>
+            <strong id="undo-send-title" style="color:var(--er-amber);">Hardware Undo Guard Active</strong>
+            <div id="undo-send-detail" style="font-size:0.84rem;color:var(--er-text);"></div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-danger" id="btn-undo-cancel">✕ UNDO (Cancel Send)</button>
+            <button type="button" class="btn btn-green" id="btn-undo-now">⚡ Send Now</button>
           </div>
         </section>
 
@@ -496,12 +507,18 @@ export function mountCompanionUi(controller: PulseG2Controller) {
     }, 850)
   })
 
-  // Voice Draft Confirmation Banner Buttons
+  // Voice Draft Confirmation & 3-Second Hardware Undo Guard Buttons
   document.getElementById('btn-voice-confirm')!.addEventListener('click', () => {
     void controller.handleSingleTap('UI-CONFIRM')
   })
   document.getElementById('btn-voice-cancel')!.addEventListener('click', () => {
     controller.cancelVoiceDraft()
+  })
+  document.getElementById('btn-undo-cancel')!.addEventListener('click', () => {
+    controller.cancelPendingUndoSend()
+  })
+  document.getElementById('btn-undo-now')!.addEventListener('click', () => {
+    void controller.commitPendingUndoSend()
   })
 
   // Remote Bot Command Quick-Simulators
@@ -685,14 +702,14 @@ export function mountCompanionUi(controller: PulseG2Controller) {
   document.getElementById('msg-list-root')!.addEventListener('click', ev => {
     const actionBtn = (ev.target as HTMLElement)?.closest<HTMLButtonElement>('[data-exec-action]')
     if (actionBtn) {
-      void controller.executeActionIntent(actionBtn.getAttribute('data-exec-action')!)
+      controller.queueActionWithUndo(actionBtn.getAttribute('data-exec-action')!)
       return
     }
     const quickBtn = (ev.target as HTMLElement)?.closest<HTMLButtonElement>('[data-send-msg]')
     if (quickBtn) {
       const msgId = quickBtn.getAttribute('data-send-msg')!
       const reply = quickBtn.getAttribute('data-reply-text')!
-      void controller.dispatchReplyToMessage(msgId, reply)
+      controller.queueReplyWithUndo(msgId, reply)
     }
   })
 
@@ -776,12 +793,30 @@ export function mountCompanionUi(controller: PulseG2Controller) {
     const voiceBar = document.getElementById('voice-confirm-bar')!
     if (snap.pendingVoiceDraft) {
       voiceBar.hidden = false
+      const d = snap.pendingVoiceDraft
+      const langBadge = d.replyLang && d.replyLang !== d.detectedLang
+        ? `${d.detectedLang} → ${d.replyLang} Auto-Match`
+        : d.detectedLang
       document.getElementById('voice-confirm-title')!.textContent =
-        `Voice Draft -> ${snap.pendingVoiceDraft.targetHandle} [${snap.pendingVoiceDraft.detectedLang} · ${snap.pendingVoiceDraft.engine}]`
+        `Voice Draft -> ${d.targetHandle} [${langBadge} · ${d.engine}]`
       document.getElementById('voice-confirm-detail')!.textContent =
-        `Heard: "${snap.pendingVoiceDraft.transcript}"  →  Will send: "${snap.pendingVoiceDraft.replyText}"`
+        `Heard: "${d.transcript}"  →  Will send: "${d.replyText}"`
     } else {
       voiceBar.hidden = true
+    }
+
+    // 3-Second Hardware Undo Guard Bar
+    const undoBar = document.getElementById('undo-send-bar')!
+    if (snap.pendingUndoSend) {
+      undoBar.hidden = false
+      const u = snap.pendingUndoSend
+      const secs = (u.remainingMs / 1000).toFixed(1)
+      document.getElementById('undo-send-title')!.textContent =
+        `3s Hardware Undo Guard — Sending to ${u.targetHandle} in ${secs}s...`
+      document.getElementById('undo-send-detail')!.textContent =
+        `"${u.replyText}"${u.isActionIntent && u.actionCueTitle ? `  (+ Auto-Pin Cue: ${u.actionCueTitle})` : ''}`
+    } else {
+      undoBar.hidden = true
     }
 
     // 576x288 optical mirror

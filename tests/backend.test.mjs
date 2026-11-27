@@ -89,7 +89,7 @@ describe('PulseG2 Backend Server (/api/*) & .env Security', () => {
       expect(triage.result.priority).toBe('URGENT')
       expect(triage.result.actionIntent?.chipLabel).toContain('17:30')
 
-      // 16 kHz PCM WAV -> /api/stt voice pipeline
+      // 16 kHz PCM WAV -> /api/stt voice pipeline (with sender-language auto-match!)
       const wav = encodePcm16ToWav(synthesizeDemoPcm16(200))
       const sttRes = await originalFetch(`${srv.baseUrl}/api/stt`, {
         method: 'POST',
@@ -99,13 +99,16 @@ describe('PulseG2 Backend Server (/api/*) & .env Security', () => {
           mimeType: 'audio/wav',
           browserTranscript: 'On my way, confirmed for 5:30!',
           targetLang: 'AR',
+          replyTargetLang: 'FR',
           workflow: 'reply',
-          activeSender: '@elena_cto',
+          activeSender: '@marc_design',
         }),
       })
       const stt = await sttRes.json()
       expect(stt.ok).toBe(true)
       expect(stt.transcript).toContain('5:30')
+      expect(stt.replyLang).toBe('FR')
+      expect(stt.cleanReply.toLowerCase()).toContain('confirme')
       expect(stt.translatedText.toLowerCase()).toContain('tariq')
     } finally {
       await srv.close()

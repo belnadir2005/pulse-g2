@@ -1,5 +1,5 @@
 import { OsEventTypeList, utf8ByteLength } from '@evenrealities/even_hub_sdk'
-import type { CueCard, HudFrame, HudMode, TargetLang, TelegramMessageItem, VoiceDraft } from '../types'
+import type { CueCard, HudFrame, HudMode, PendingUndoSend, TargetLang, TelegramMessageItem, VoiceDraft } from '../types'
 
 /**
  * Even G2 Firmware / Simulator protocol limits:
@@ -200,6 +200,7 @@ export interface BuildHudInput {
   micDurationMs: number
   audioRms: number
   pendingVoiceDraft: VoiceDraft | null
+  pendingUndoSend: PendingUndoSend | null
   voiceProcessing: boolean
   quietHeldCount: number
   statusFlash: string | null
@@ -211,14 +212,38 @@ export interface BuildHudInput {
 export function buildHudFrame(state: BuildHudInput): HudFrame {
   const urgentCount = state.messages.filter(m => m.priority === 'URGENT' && !m.repliedWith).length
   const tgBadge = state.telegramConnected ? 'TG:LIVE' : 'TG:DEMO'
-  const micBadge = state.micActive
-    ? `MIC ${renderLevelBar(state.audioRms)}`
-    : state.pendingVoiceDraft
-      ? 'VOICE:CONFIRM'
-      : `LANG:${state.targetLang}`
+  const micBadge = state.pendingUndoSend
+    ? `UNDO:${Math.max(1, Math.ceil(state.pendingUndoSend.remainingMs / 1000))}s`
+    : state.micActive
+      ? `MIC ${renderLevelBar(state.audioRms)}`
+      : state.pendingVoiceDraft
+        ? 'VOICE:CONFIRM'
+        : `LANG:${state.targetLang}`
 
   const headerRaw = `PULSEG2 [${state.mode}]  ${tgBadge}  ${micBadge}  ${state.clockStr}`
   const header = sanitizeForG2Lvgl(headerRaw, state.lvglSafeAscii)
+
+  if (state.pendingUndoSend) {
+    const u = state.pendingUndoSend
+    const secs = Math.max(1, Math.ceil(u.remainingMs / 1000))
+    const pct = Math.max(0, Math.min(100, Math.round((u.remainingMs / Math.max(1, u.totalMs)) * 100)))
+    const cueNote = u.isActionIntent && u.actionCueTitle
+      ? `\n+ Auto-Pin Cue: ${u.actionCueTitle}`
+      : ''
+    const bodyRaw = [
+      `SENDING TO ${u.targetHandle} IN ${secs}s... ${renderLevelBar(pct)}`,
+      `"${wrapHudLines(u.replyText, 40, 1)}"${cueNote}`,
+    ].join('\n')
+    return {
+      header,
+      body: sanitizeForG2Lvgl(bodyRaw, state.lvglSafeAscii),
+      footer: 'Scroll: UNDO CANCEL  |  Tap: SEND NOW  |  2xTap: exit',
+      mode: state.mode,
+      replyDrawerOpen: false,
+      micActive: false,
+      audioRms: 0,
+    }
+  }
 
   if (state.statusFlash) {
     return {
@@ -249,15 +274,18 @@ export function buildHudFrame(state: BuildHudInput): HudFrame {
 
   if (state.pendingVoiceDraft) {
     const d = state.pendingVoiceDraft
+    const langTag = d.replyLang && d.replyLang !== d.detectedLang
+      ? `${d.detectedLang}->${d.replyLang}`
+      : d.detectedLang
     const bodyRaw = [
-      `VOICE DRAFT -> ${d.targetHandle} [${d.detectedLang}]`,
+      `VOICE DRAFT -> ${d.targetHandle} [${langTag}]`,
       `HEARD: "${wrapHudLines(d.transcript, 36, 1)}"`,
       `SEND:  "${wrapHudLines(d.replyText, 36, 1)}"`,
     ].join('\n')
     return {
       header,
       body: sanitizeForG2Lvgl(bodyRaw, state.lvglSafeAscii),
-      footer: 'Tap: CONFIRM & SEND  |  Scroll: cancel  |  2xTap: exit',
+      footer: 'Tap: CONFIRM (3s Undo)  |  Scroll: cancel  |  2xTap: exit',
       mode: state.mode,
       replyDrawerOpen: false,
       micActive: false,

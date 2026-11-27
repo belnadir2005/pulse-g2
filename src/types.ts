@@ -52,7 +52,19 @@ export interface VoiceDraft {
   replyText: string
   translatedText: string
   detectedLang: string
+  replyLang: string
   engine: string
+}
+
+export interface PendingUndoSend {
+  id: string
+  messageId: string
+  targetHandle: string
+  replyText: string
+  isActionIntent: boolean
+  actionCueTitle?: string
+  remainingMs: number
+  totalMs: number
 }
 
 export interface BackendStatus {

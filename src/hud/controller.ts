@@ -46,6 +46,7 @@ import type {
   CueCard,
   HudFrame,
   HudMode,
+  PendingUndoSend,
   TargetLang,
   TelegramCommandEvent,
   TelegramMessageItem,
@@ -161,6 +162,8 @@ export class PulseG2Controller {
   private liveTranslated = ''
   private voiceProcessing = false
   private pendingVoiceDraft: VoiceDraft | null = null
+  private pendingUndoSend: PendingUndoSend | null = null
+  private undoTickTimer: number | null = null
   private lastSttEngine = 'Ready'
 
   private quietHeldCount = 0
@@ -248,6 +251,7 @@ export class PulseG2Controller {
       liveTranslated: this.liveTranslated,
       voiceProcessing: this.voiceProcessing,
       pendingVoiceDraft: this.pendingVoiceDraft ? { ...this.pendingVoiceDraft } : null,
+      pendingUndoSend: this.pendingUndoSend ? { ...this.pendingUndoSend } : null,
       lastSttEngine: this.lastSttEngine,
       quietHeldCount: this.quietHeldCount,
       demoRunning: this.demoRunning,
@@ -273,6 +277,7 @@ export class PulseG2Controller {
       micDurationMs: this.micDurationMs,
       audioRms: this.audioRms,
       pendingVoiceDraft: this.pendingVoiceDraft,
+      pendingUndoSend: this.pendingUndoSend,
       voiceProcessing: this.voiceProcessing,
       quietHeldCount: this.quietHeldCount,
       statusFlash: this.statusFlash,
@@ -681,6 +686,12 @@ export class PulseG2Controller {
   public handleScroll(delta: -1 | 1) {
     this.clearFlash()
 
+    // 3-Second Hardware Undo Guard: Scroll IMMEDIATELY cancels outbound Telegram send!
+    if (this.pendingUndoSend) {
+      this.cancelPendingUndoSend()
+      return
+    }
+
     // Scroll safely cancels a pending Voice Reply draft (never accidental blind send!)
     if (this.pendingVoiceDraft) {
       this.log('audio', `Voice draft cancelled ("${this.pendingVoiceDraft.replyText}").`)
@@ -709,18 +720,25 @@ export class PulseG2Controller {
   }
 
   public async handleSingleTap(source = 'TAP'): Promise<void> {
+    // 3-Second Hardware Undo Guard: Tap again to SEND NOW immediately (0ms wait)!
+    if (this.pendingUndoSend) {
+      this.log('input', `${source} -> Confirmed SEND NOW (bypassing remaining undo timer).`)
+      await this.commitPendingUndoSend()
+      return
+    }
+
     if (this.statusFlash) {
       this.clearFlash()
       this.syncAll()
       return
     }
 
-    // 1-Tap Confirm & Send for Voice Reply Draft (explicit user confirmation!)
+    // 1-Tap Confirm for Voice Reply Draft -> enters 3s Hardware Undo Guard
     if (this.pendingVoiceDraft) {
       const draft = this.pendingVoiceDraft
       this.pendingVoiceDraft = null
-      this.log('audio', `${source} -> Confirmed & sending voice reply to ${draft.targetHandle}.`)
-      await this.dispatchReplyToMessage(draft.targetMsgId, draft.replyText)
+      this.log('audio', `${source} -> Voice draft confirmed -> 3s Hardware Undo Guard active.`)
+      this.queueReplyWithUndo(draft.targetMsgId, draft.replyText)
       return
     }
 
@@ -743,9 +761,9 @@ export class PulseG2Controller {
       const chosen = opts[this.selectedReplyIndex] ?? opts[0]
       if (!chosen) return
       if (chosen.kind === 'action' && msg.actionIntent) {
-        await this.executeActionIntent(msg.id)
+        this.queueActionWithUndo(msg.id)
       } else {
-        await this.dispatchReplyToMessage(msg.id, chosen.replyText)
+        this.queueReplyWithUndo(msg.id, chosen.replyText)
       }
       return
     }
@@ -761,6 +779,7 @@ export class PulseG2Controller {
           replyText: outbound,
           translatedText: outbound,
           detectedLang: this.settings.targetLang,
+          replyLang: this.settings.targetLang,
           engine: 'lens-translate',
         }
         this.log('input', 'Tap -> Staged translated line for 1-tap Telegram confirmation.')
@@ -788,6 +807,105 @@ export class PulseG2Controller {
       this.mode = 'INBOX'
       this.log('input', 'Tap -> Exited Quiet Commute Shield to Priority Inbox.')
       this.syncAll()
+    }
+  }
+
+  /**
+   * 3-Second Hardware Undo Guard: stages an outbound Action-Intent (Reply + Auto-Pin Cue)
+   * with a 3s live countdown so Scroll cancels safely or Tap sends immediately.
+   */
+  public queueActionWithUndo(messageId: string, windowMs = 3000) {
+    const msg = this.messages.find(m => m.id === messageId)
+    if (!msg?.actionIntent) return
+    this.startUndoCountdown({
+      messageId: msg.id,
+      targetHandle: msg.handle,
+      replyText: msg.actionIntent.replyText,
+      isActionIntent: true,
+      actionCueTitle: msg.actionIntent.cueTitle,
+      windowMs,
+    })
+  }
+
+  public queueReplyWithUndo(messageId: string, replyText: string, windowMs = 3000) {
+    const msg = this.messages.find(m => m.id === messageId)
+    if (!msg) return
+    this.startUndoCountdown({
+      messageId: msg.id,
+      targetHandle: msg.handle,
+      replyText,
+      isActionIntent: false,
+      windowMs,
+    })
+  }
+
+  private startUndoCountdown(params: {
+    messageId: string
+    targetHandle: string
+    replyText: string
+    isActionIntent: boolean
+    actionCueTitle?: string
+    windowMs: number
+  }) {
+    this.clearUndoTimer()
+    this.replyDrawerOpen = false
+    this.clearFlash()
+    const totalMs = Math.max(500, params.windowMs)
+    const startedAt = Date.now()
+    this.pendingUndoSend = {
+      id: 'undo-' + startedAt,
+      messageId: params.messageId,
+      targetHandle: params.targetHandle,
+      replyText: params.replyText,
+      isActionIntent: params.isActionIntent,
+      actionCueTitle: params.actionCueTitle,
+      remainingMs: totalMs,
+      totalMs,
+    }
+    this.log('input', `3s Hardware Undo Guard armed for ${params.targetHandle} (Scroll = UNDO, Tap = SEND NOW).`)
+    this.syncAll()
+
+    this.undoTickTimer = window.setInterval(() => {
+      if (!this.pendingUndoSend) {
+        this.clearUndoTimer()
+        return
+      }
+      const elapsed = Date.now() - startedAt
+      const remaining = Math.max(0, totalMs - elapsed)
+      if (remaining <= 0) {
+        void this.commitPendingUndoSend()
+      } else {
+        this.pendingUndoSend = { ...this.pendingUndoSend, remainingMs: remaining }
+        this.syncAll()
+      }
+    }, 250)
+  }
+
+  private clearUndoTimer() {
+    if (this.undoTickTimer !== null) {
+      window.clearInterval(this.undoTickTimer)
+      this.undoTickTimer = null
+    }
+  }
+
+  public cancelPendingUndoSend() {
+    if (!this.pendingUndoSend) return
+    const cancelled = this.pendingUndoSend
+    this.clearUndoTimer()
+    this.pendingUndoSend = null
+    this.log('input', `HARDWARE UNDO: Cancelled outbound message to ${cancelled.targetHandle} safely!`)
+    this.flashStatus(`UNDO: CANCELLED SAFELY\nNothing was sent to ${cancelled.targetHandle}.`, 1600)
+  }
+
+  public async commitPendingUndoSend(): Promise<void> {
+    if (!this.pendingUndoSend) return
+    const pending = this.pendingUndoSend
+    this.clearUndoTimer()
+    this.pendingUndoSend = null
+    if (pending.isActionIntent) {
+      await this.executeActionIntent(pending.messageId)
+    } else {
+      await this.dispatchReplyToMessage(pending.messageId, pending.replyText)
     }
   }
 
@@ -995,13 +1113,19 @@ export class PulseG2Controller {
 
     const activeMsg = this.messages[this.selectedMsgIndex]
     const browserTranscript = (injectedPhrase || this.liveTranscript || '').trim()
+    const replyTargetLang = activeMsg && ['EN', 'FR', 'ES', 'AR'].includes(activeMsg.sourceLang)
+      ? (activeMsg.sourceLang as TargetLang)
+      : this.settings.targetLang
 
     this.voiceProcessing = true
     this.syncAll()
 
     let transcript = browserTranscript || 'On my way, confirmed for 17:30!'
     let detectedLang = 'EN'
-    let cleanReply = transcript
+    let replyLang: string = replyTargetLang
+    let cleanReply = replyTargetLang !== 'EN'
+      ? heuristicTranslatePhrase(transcript, replyTargetLang)
+      : transcript
     let translatedText = heuristicTranslatePhrase(transcript, this.settings.targetLang)
     let cueTitle = `Voice Cue (${this.getClockString()})`
     let cueLine1 = transcript
@@ -1016,6 +1140,7 @@ export class PulseG2Controller {
             mimeType: 'audio/wav',
             browserTranscript: browserTranscript || undefined,
             targetLang: this.settings.targetLang,
+            replyTargetLang,
             workflow,
             contextMessage: activeMsg?.rawText,
             activeSender: activeMsg?.handle,
@@ -1025,6 +1150,7 @@ export class PulseG2Controller {
         if (sttRes.ok) {
           transcript = sttRes.transcript || transcript
           detectedLang = sttRes.detectedLang || detectedLang
+          replyLang = sttRes.replyLang || replyTargetLang
           cleanReply = sttRes.cleanReply || cleanReply
           translatedText = sttRes.translatedText || translatedText
           cueTitle = sttRes.cueTitle || cueTitle
@@ -1042,9 +1168,9 @@ export class PulseG2Controller {
     this.liveTranscript = transcript
     this.liveTranslated = translatedText
 
-    this.log('audio', `STT [${engine}] (${workflow}): "${transcript}" -> [${this.settings.targetLang}] "${translatedText}"`)
+    this.log('audio', `STT [${engine}] (${workflow}, ${detectedLang}->${replyLang}): "${transcript}" -> "${cleanReply}"`)
 
-    // Workflow 1: Voice Reply -> STAGED FOR 1-TAP CONFIRMATION (NEVER blind-send!)
+    // Workflow 1: Voice Reply -> STAGED FOR 1-TAP CONFIRMATION (auto-matched to sender's language!)
     if (workflow === 'reply' && activeMsg) {
       this.pendingVoiceDraft = {
         targetMsgId: activeMsg.id,
@@ -1053,9 +1179,10 @@ export class PulseG2Controller {
         replyText: cleanReply,
         translatedText,
         detectedLang,
+        replyLang,
         engine,
       }
-      this.log('audio', `Staged Voice Draft for ${activeMsg.handle} — awaiting 1-tap confirmation on G2.`)
+      this.log('audio', `Staged Voice Draft [${detectedLang}->${replyLang}] for ${activeMsg.handle} — awaiting 1-tap confirmation on G2.`)
       this.syncAll()
       return
     }
@@ -1312,12 +1439,15 @@ export class PulseG2Controller {
       await wait(2400)
       if (cancelled()) return
 
-      setStep('2/6 1-Tap Action Chip: Reply + Auto-Pin 17:30 Cue')
+      setStep('2/6 1-Tap Action Chip + 3s Hardware Undo Guard -> Reply & Pin Cue')
       await this.handleSingleTap('DEMO') // Open drawer (Option 1 = [1-TAP: ACCEPT + PIN 17:30 CUE])
-      await wait(1600)
+      await wait(1400)
       if (cancelled()) return
-      await this.handleSingleTap('DEMO') // Execute 1-tap action!
-      await wait(2200)
+      await this.handleSingleTap('DEMO') // Arms 3s Hardware Undo Guard!
+      await wait(1400)
+      if (cancelled()) return
+      await this.handleSingleTap('DEMO') // Tap again = SEND NOW + Auto-Pin Cue!
+      await wait(2000)
       if (cancelled()) return
 
       setStep('3/6 Arabic/French Lens Interpreter (LVGL-safe)')
@@ -1327,16 +1457,19 @@ export class PulseG2Controller {
       await wait(2200)
       if (cancelled()) return
 
-      setStep('4/6 16 kHz Temple Mic -> WAV -> /api/stt -> 1-Tap Confirm')
+      setStep('4/6 16 kHz Voice -> Auto-Match Sender Language -> Confirm & Send')
       this.setMode('INBOX')
       await this.startVoiceCapture()
       await wait(1200)
       if (cancelled()) return
-      await this.finishVoiceCapture('Confirmed for tomorrow 9am, sending the link now!', true)
-      await wait(2200)
-      if (cancelled()) return
-      await this.handleSingleTap('DEMO') // 1-tap confirm voice draft!
+      await this.finishVoiceCapture('Confirmed for tomorrow meeting, on my way!', true)
       await wait(2000)
+      if (cancelled()) return
+      await this.handleSingleTap('DEMO') // Confirm voice draft -> 3s Undo Guard
+      await wait(1100)
+      if (cancelled()) return
+      await this.handleSingleTap('DEMO') // Send now!
+      await wait(1800)
       if (cancelled()) return
 
       setStep('5/6 Left-Temple Quiet Commute Shield + VIP breakthrough')
@@ -1729,6 +1862,8 @@ export class PulseG2Controller {
     this.stopJudgeDemoSequence()
     this.stopTelegramLivePolling()
     this.clearFlash()
+    this.clearUndoTimer()
+    this.pendingUndoSend = null
     if (this.micDurationTimer !== null) {
       window.clearInterval(this.micDurationTimer)
       this.micDurationTimer = null

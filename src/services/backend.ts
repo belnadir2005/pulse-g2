@@ -56,6 +56,7 @@ export interface BackendSttResult {
   warning?: string
   transcript: string
   detectedLang: string
+  replyLang?: string
   cleanReply: string
   translatedText: string
   cueTitle: string
@@ -220,6 +221,7 @@ export function transcribeVoiceViaBackend(
     mimeType?: string
     browserTranscript?: string
     targetLang: TargetLang
+    replyTargetLang?: string
     workflow: 'reply' | 'translate' | 'cue'
     contextMessage?: string
     activeSender?: string

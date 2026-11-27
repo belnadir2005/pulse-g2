@@ -35,6 +35,7 @@ import {
   resolveApiBaseUrl,
   saveBackendConfig,
   sendTelegramViaBackend,
+  setActiveRelaySecret,
   testAiViaBackend,
   testTelegramViaBackend,
   transcribeVoiceViaBackend,
@@ -79,6 +80,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoSendOnTimeout: false,
   vipHandles: ['@elena_cto'],
   backendUrl: '',
+  relaySecret: '',
 }
 
 export const DEFAULT_CUES: CueCard[] = [
@@ -204,6 +206,7 @@ export class PulseG2Controller {
 
   constructor() {
     this.loadLocalState()
+    setActiveRelaySecret(this.settings.relaySecret || '')
     this.seedInitialDemoMessages()
   }
 
@@ -1308,8 +1311,25 @@ export class PulseG2Controller {
 
   /**
    * Handles bidirectional Telegram bot commands (`/brief`, `/shield on|off`, `/cue <text>`, `/vip <@handle>`).
+   * Security: Restricts remote HUD control strictly to the owner chat ID (from .env or first /start).
    */
   public async handleTelegramCommand(cmd: TelegramCommandEvent): Promise<string> {
+    const incomingChat = String(cmd.chatId ?? '').trim()
+    const isDemoChat = !incomingChat || incomingChat.startsWith('demo-')
+    const ownerChat = this.settings.defaultChatId.trim()
+
+    if (!isDemoChat) {
+      if (!ownerChat && cmd.command === 'help') {
+        // Lock owner chat ID on first /start or /help when none was configured
+        this.settings.defaultChatId = incomingChat
+        this.saveLocalState()
+        this.log('telegram', `Locked Telegram command owner to chat ${incomingChat}.`)
+      } else if (ownerChat && incomingChat !== ownerChat) {
+        this.log('telegram', `Blocked unauthorized /${cmd.command} command from non-owner chat ${incomingChat}.`)
+        return ''
+      }
+    }
+
     let replyToTelegram = ''
 
     if (cmd.command === 'brief') {
@@ -1594,6 +1614,7 @@ export class PulseG2Controller {
       ...partial,
       vipHandles: partial.vipHandles ? [...partial.vipHandles] : this.settings.vipHandles,
     }
+    setActiveRelaySecret(this.settings.relaySecret || '')
     this.saveLocalState()
 
     if (this.bridge && this.nativeConnected) {

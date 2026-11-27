@@ -197,4 +197,48 @@ describe('PulseG2 Backend Server (/api/*) & .env Security', () => {
       await srv.close()
     }
   })
+
+  it('rejects unauthenticated POST requests with 401 when PULSEG2_RELAY_SECRET is set', async () => {
+    const srv = await startTestServer({
+      TELEGRAM_BOT_TOKEN: '555:MockBotToken',
+      PULSEG2_RELAY_SECRET: 'super-secret-pairing-key',
+    })
+
+    const fetchSpy = vi.fn()
+    globalThis.fetch = async (input, init) => {
+      if (String(input).startsWith('https://api.telegram.org')) {
+        fetchSpy(input)
+        return new Response(JSON.stringify({ ok: true, result: { message_id: 999 } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return originalFetch(input, init)
+    }
+
+    try {
+      // Missing secret header -> 401 and ZERO Telegram calls
+      const unauthRes = await originalFetch(`${srv.baseUrl}/api/telegram/send`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chatId: 4242, text: 'Unauthorized send' }),
+      })
+      expect(unauthRes.status).toBe(401)
+      expect(fetchSpy).not.toHaveBeenCalled()
+
+      // Matching X-PulseG2-Secret header -> 200 OK
+      const authRes = await originalFetch(`${srv.baseUrl}/api/telegram/send`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-PulseG2-Secret': 'super-secret-pairing-key',
+        },
+        body: JSON.stringify({ chatId: 4242, text: 'Authorized send' }),
+      })
+      expect(authRes.status).toBe(200)
+      expect(fetchSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      await srv.close()
+    }
+  })
 })

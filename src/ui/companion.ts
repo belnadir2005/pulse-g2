@@ -273,9 +273,15 @@ export function mountCompanionUi(controller: PulseG2Controller) {
                       </div>
                     </fieldset>
 
-                    <div class="field">
-                      <label for="cfg-backend-url">Optional Backend URL Override (leave blank for automatic <code>/api</code> proxy)</label>
-                      <input type="url" id="cfg-backend-url" name="backendUrl" placeholder="http://127.0.0.1:8787" autocorrect="off" autocapitalize="none" spellcheck="false" />
+                    <div class="input-row">
+                      <div class="field" style="flex: 1 1 220px;">
+                        <label for="cfg-backend-url">Optional Backend URL Override (leave blank for local <code>/api</code> proxy)</label>
+                        <input type="url" id="cfg-backend-url" name="backendUrl" placeholder="http://127.0.0.1:8787" autocorrect="off" autocapitalize="none" spellcheck="false" />
+                      </div>
+                      <div class="field" style="flex: 1 1 200px;">
+                        <label for="cfg-relay-secret">Optional Relay Pairing Secret (for remote HTTPS relay)</label>
+                        <input type="password" id="cfg-relay-secret" name="relaySecret" placeholder="Matches PULSEG2_RELAY_SECRET" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" />
+                      </div>
                     </div>
 
                     <label class="check-label" for="cfg-lvgl-ascii">
@@ -652,6 +658,7 @@ export function mountCompanionUi(controller: PulseG2Controller) {
         autoSendOnTimeout: fd.get('autoSendOnTimeout') !== null,
         vipHandles: vipList,
         backendUrl: String(fd.get('backendUrl') || '').trim(),
+        relaySecret: String(fd.get('relaySecret') || '').trim(),
       },
       {
         telegramBotToken: newTgToken || undefined,

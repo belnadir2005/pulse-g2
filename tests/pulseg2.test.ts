@@ -305,6 +305,47 @@ describe('Action-Intent Extraction, Voice Confirmation & Telegram Commands', () 
     controller.handleMenuAction(MENU_IDS.MODE_INBOX)
     expect(controller.getSnapshot().mode).toBe('INBOX')
   })
+
+  it('blocks remote Telegram commands (/cue, /shield) from non-owner chats', async () => {
+    const controller = new PulseG2Controller()
+    await controller.updateSettings({ defaultChatId: '11111' })
+    const initialCues = controller.getSnapshot().cues.length
+    expect(controller.getSnapshot().mode).toBe('INBOX')
+
+    // Stranger chat 99999 tries to toggle Quiet Shield and pin a rogue cue
+    await controller.handleTelegramCommand({
+      chatId: 99999,
+      sender: 'Stranger',
+      handle: '@stranger',
+      rawText: '/shield on',
+      command: 'shield',
+      state: 'on',
+    })
+    await controller.handleTelegramCommand({
+      chatId: 99999,
+      sender: 'Stranger',
+      handle: '@stranger',
+      rawText: '/cue Fake reminder',
+      command: 'cue',
+      text: 'Fake reminder',
+    })
+
+    // HUD state MUST remain completely unchanged!
+    expect(controller.getSnapshot().mode).toBe('INBOX')
+    expect(controller.getSnapshot().cues.length).toBe(initialCues)
+
+    // Owner chat 11111 IS allowed
+    await controller.handleTelegramCommand({
+      chatId: 11111,
+      sender: 'Owner',
+      handle: '@owner',
+      rawText: '/shield on',
+      command: 'shield',
+      state: 'on',
+    })
+    expect(controller.getSnapshot().mode).toBe('QUIET')
+    controller.cleanup()
+  })
 })
 
 describe('Companion WebView Input-Focus Guards & Click/Paste Usability', () => {

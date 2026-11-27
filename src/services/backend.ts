@@ -81,6 +81,12 @@ export function resolveApiBaseUrl(customBaseUrl = ''): string {
   return 'http://127.0.0.1:8787'
 }
 
+let activeRelaySecret = ''
+
+export function setActiveRelaySecret(secret: string) {
+  activeRelaySecret = secret.trim()
+}
+
 async function fetchJson<T>(
   path: string,
   options: RequestInit = {},
@@ -91,10 +97,14 @@ async function fetchJson<T>(
   const timer = globalThis.setTimeout(() => controller.abort(), timeoutMs)
   try {
     const url = `${resolveApiBaseUrl(baseUrl)}${path}`
+    const authHeaders: Record<string, string> = activeRelaySecret
+      ? { 'X-PulseG2-Secret': activeRelaySecret }
+      : {}
     const res = await fetch(url, {
       ...options,
       headers: {
         'Content-Type': 'application/json',
+        ...authHeaders,
         ...(options.headers || {}),
       },
       signal: controller.signal,

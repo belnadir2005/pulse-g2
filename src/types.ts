@@ -108,6 +108,7 @@ export interface AppSettings {
   autoSendOnTimeout: boolean
   vipHandles: string[]
   backendUrl: string
+  relaySecret: string
 }
 
 export interface HudFrame {

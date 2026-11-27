@@ -8,7 +8,7 @@ const MAX_BODY_BYTES = 12 * 1024 * 1024 // 12 MB cap for WAV audio payloads
 function setCorsHeaders(res) {
   res.setHeader('Access-Control-Allow-Origin', '*')
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization')
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-PulseG2-Secret')
   res.setHeader('Cache-Control', 'no-store')
 }
 
@@ -65,8 +65,17 @@ export function createPulseG2Handler(envSource = process.env) {
     aiSource: envDefaults.aiApiKey ? 'env' : 'none',
     aiModel: envDefaults.aiModel,
     openaiApiKey: envDefaults.openaiApiKey,
+    relaySecret: envDefaults.relaySecret,
     vipHandles: [...envDefaults.vipHandles],
     lastVerifiedBot: null,
+  }
+
+  function isAuthorizedRelayRequest(req) {
+    if (!state.relaySecret) return true
+    const headerSecret = String(req.headers?.['x-pulseg2-secret'] || '').trim()
+    const authHeader = String(req.headers?.authorization || '').trim()
+    const bearer = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : ''
+    return headerSecret === state.relaySecret || bearer === state.relaySecret
   }
 
   function getPublicConfig() {
@@ -92,6 +101,7 @@ export function createPulseG2Handler(envSource = process.env) {
       aiKeyMask: maskSecret(state.aiApiKey),
       aiSource: state.aiSource,
       aiModel: state.aiModel,
+      relayAuthEnabled: Boolean(state.relaySecret),
       sttEngine,
       vipHandles: [...state.vipHandles],
     }
@@ -136,6 +146,14 @@ export function createPulseG2Handler(envSource = process.env) {
       // 2. Read safe config metadata (never returns raw secret keys)
       if (method === 'GET' && pathname === '/api/config') {
         return sendJson(res, 200, getPublicConfig())
+      }
+
+      // Enforce shared relay pairing secret on mutating/external-API routes when PULSEG2_RELAY_SECRET is configured
+      if (method === 'POST' && !isAuthorizedRelayRequest(req)) {
+        return sendJson(res, 401, {
+          ok: false,
+          error: 'Unauthorized: missing or invalid X-PulseG2-Secret header for protected relay.',
+        })
       }
 
       // 3. Update runtime backend config from Setup UI

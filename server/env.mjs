@@ -85,6 +85,7 @@ export function extractEnvDefaults(env) {
   const openrouterApiKey = String(env.OPENROUTER_API_KEY || env.VITE_OPENROUTER_API_KEY || '').trim()
   const openaiApiKey = String(env.OPENAI_API_KEY || env.STT_API_KEY || '').trim()
   const defaultChatId = String(env.TELEGRAM_DEFAULT_CHAT_ID || env.DEFAULT_CHAT_ID || '').trim()
+  const relaySecret = String(env.PULSEG2_RELAY_SECRET || '').trim()
 
   const explicitProvider = String(env.AI_PROVIDER || '').trim().toLowerCase()
   let aiProvider = 'heuristic'
@@ -125,6 +126,7 @@ export function extractEnvDefaults(env) {
     geminiApiKey,
     openrouterApiKey,
     openaiApiKey,
+    relaySecret,
     aiModel,
     vipHandles,
   }

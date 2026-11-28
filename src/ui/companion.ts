@@ -1,5 +1,6 @@
 import { EventSourceType, OsEventTypeList } from '@evenrealities/even_hub_sdk'
 import { MENU_IDS, PulseG2Controller } from '../hud/controller'
+import { isStaticDemoHost } from '../services/backend'
 import { isEditableEventTarget, shouldIgnoreGlobalEvent } from './inputGuard'
 import type { AiProvider, HudMode, TargetLang } from '../types'
 
@@ -758,9 +759,14 @@ export function mountCompanionUi(controller: PulseG2Controller) {
     }
 
     // 5 Live Connection Status Pills
+    const staticDemo = !bs.online && isStaticDemoHost(snap.settings.backendUrl)
     const backendChip = document.getElementById('chip-backend')!
-    backendChip.textContent = bs.online ? 'Backend: Live (:8787)' : 'Backend: Offline (Local)'
-    backendChip.className = bs.online ? 'chip chip-live' : 'chip chip-warn'
+    backendChip.textContent = bs.online
+      ? 'Backend: Live (:8787)'
+      : staticDemo
+        ? 'Static Demo Mode (0-Key)'
+        : 'Backend: Offline (Local)'
+    backendChip.className = bs.online || staticDemo ? 'chip chip-live' : 'chip chip-warn'
 
     const tgChip = document.getElementById('chip-tg')!
     tgChip.textContent = snap.telegramConnected
@@ -802,7 +808,8 @@ export function mountCompanionUi(controller: PulseG2Controller) {
 
     // 20s Demo status + Real-time instrumentation readout
     demo20Btn.textContent = snap.demoRunning ? '■ Stop 20s Demo Sequence' : '▶ Run 20s Judge Demo Sequence'
-    document.getElementById('demo-step-status')!.textContent = snap.demoStepLabel
+    document.getElementById('demo-step-status')!.textContent =
+      snap.demoStepLabel || (staticDemo ? 'Static Demo Mode Active — Click ▶ Run 20s Judge Demo Sequence' : '')
     const triageStr = snap.lastTriageLatencyMs !== null ? `${snap.lastTriageLatencyMs}ms` : '--'
     const e2eStr = snap.lastAlertToSendMs !== null ? `${(snap.lastAlertToSendMs / 1000).toFixed(1)}s` : '--'
     document.getElementById('metrics-readout')!.textContent =

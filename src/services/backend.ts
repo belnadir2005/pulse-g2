@@ -69,6 +69,13 @@ export interface BackendSttResult {
  * - On `http://localhost:5173` / Vite dev server -> relative `""` (proxied cleanly by Vite -> :8787, zero CORS)
  * - In packaged `.ehpk` (`file://` or custom scheme) -> `customBaseUrl` or `http://127.0.0.1:8787`
  */
+export function isStaticDemoHost(customBaseUrl = ''): boolean {
+  if (customBaseUrl.trim()) return false
+  if (typeof window === 'undefined') return false
+  const host = (window.location?.hostname || '').toLowerCase()
+  return host.endsWith('.github.io')
+}
+
 export function resolveApiBaseUrl(customBaseUrl = ''): string {
   const cleaned = customBaseUrl.trim().replace(/\/+$/, '')
   if (cleaned) return cleaned

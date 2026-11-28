@@ -31,6 +31,7 @@ import { heuristicTriage, heuristicTranslatePhrase, triageWithAi } from '../serv
 import {
   fetchBackendConfig,
   fetchBackendHealth,
+  isStaticDemoHost,
   pollTelegramViaBackend,
   resolveApiBaseUrl,
   saveBackendConfig,
@@ -385,6 +386,12 @@ export class PulseG2Controller {
 
   public async hydrateFromBackend(): Promise<void> {
     const baseUrl = this.settings.backendUrl
+    if (isStaticDemoHost(baseUrl)) {
+      this.backendStatus = { ...this.backendStatus, online: false, baseUrl: '' }
+      this.log('backend', 'Static Demo Mode Active — Click ▶ Run 20s Judge Demo Sequence.')
+      this.emitChange()
+      return
+    }
     try {
       const health = await fetchBackendHealth(baseUrl)
       if (!health?.ok) throw new Error('Backend health returned not ok')

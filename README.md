@@ -2,8 +2,10 @@
 
 > **PulseG2 turns urgent Telegram conversations into concise decisions, confirmed replies, and persistent visual reminders on Even Realities G2—without reaching for your phone.**
 >
-> **Heads Up: Even Realities Hackathon** · Primary Track: **`Track 01: Messaging & News`** · Special Prize Target: **`Best Telegram Integration`**  
-> **[▶ Watch Live 2-Minute Demo Video](https://youtu.be/__FwQKx9qJ8)** · **[📦 Download pulse-g2.ehpk](./pulse-g2.ehpk)**
+> **Heads Up: Even Realities Hackathon** · Tracks: **`Track 01 (Messaging & News)`** · **`Track 04 (AI Assistants & Work)`** · Special Prize: **`Best Telegram Integration`**  
+> **[▶ Watch 2-Min Live Demo](https://youtu.be/__FwQKx9qJ8)** · **[🌐 Try 1-Click Live Web Demo](https://belnadir2005.github.io/pulse-g2/)** · **[📦 Download pulse-g2.ehpk (v2.0.0)](https://github.com/belnadir2005/pulse-g2/releases/tag/v2.0.0)**
+
+> **What PulseG2 does that Even AI cannot do alone:** Even AI answers general voice prompts, whereas PulseG2 turns live incoming Telegram chats into reversible 1-tap actions that simultaneously send confirmed replies (including `EN -> FR/ES/AR` voice replies with an on-lens English `MEANING:` check), auto-pin persistent Cue Cards, enforce a Default-NO safety gate (`0 bytes sent` on cancel/timeout), and accept remote `/cue`, `/brief`, `/shield`, and `/vip` commands back from Telegram.
 
 *(Safety notice: designed for stationary glances or brief hands-busy checks while walking—**never for driving**.)*
 
@@ -16,13 +18,18 @@
    npm install
    npm run dev
    ```
-   *(Optional: copy `.env.example` to `.env` and add `TELEGRAM_BOT_TOKEN` + `GEMINI_API_KEY`. Leave blank to run in **Zero-Key Demo Mode** for evaluation without credentials.)*
+   *(Optional: copy `.env.example` to `.env` and add `TELEGRAM_BOT_TOKEN` + `GEMINI_API_KEY`. Leave blank—or open the **[1-Click Live Web Demo](https://belnadir2005.github.io/pulse-g2/)**—to run in **Zero-Key Demo Mode** without credentials.)*
 2. **Launch the Even Realities G2 Simulator (in a second terminal):**
    ```powershell
    npx evenhub-simulator -g http://localhost:5173
    ```
    *(On Windows, double-click `START-SIMULATOR.bat` to launch both together.)*
 3. **Test the full safety-gated workflow:** Send a message to your bot (or click **`▶ Run 20s Judge Demo Sequence`**), open the Action Drawer, arm the **Default-NO Safety Gate**, test **Scroll = Cancel (`sendMessage calls: 0`)**, then tap **SEND NOW** to dispatch the reply and auto-pin a Cue Card.
+
+### 3-Step Account Connection (Live Telegram + Gemini)
+- **Step 1:** Create a private Telegram bot via `@BotFather` (30s) and paste `TELEGRAM_BOT_TOKEN` + optional `GEMINI_API_KEY` into `.env` (or leave blank for instant Zero-Key Demo Mode).
+- **Step 2:** Run `npm run dev` (starts Sovereign Node Relay `:8787` + Companion `:5173`) and launch `evenhub-simulator -g http://localhost:5173` (or enter your HTTPS relay URL + optional `X-PulseG2-Secret` in **Setup → Backend URL Override** for mobile `.ehpk`).
+- **Step 3:** Send `/start` to your bot (auto-locks the relay to your owner chat ID) and forward urgent threads or add the bot to your ops group.
 
 > **Standalone `.ehpk` backend reachability:** `pulse-g2.ehpk` contains zero API keys and connects to `server/` via the configurable **Backend URL Override** + optional **Relay Pairing Secret** (`X-PulseG2-Secret`) in **Setup & Live Keys**. *(Locally verified via Vite `:5173` → `:8787`; external HTTPS tunnel/phone deployment is configurable but not yet tested on a separate physical device.)*
 
@@ -55,7 +62,7 @@ Even OS runs one foreground app at a time—PulseG2 is designed as a **deliberat
 
 ## Best Telegram Integration — "Telegram as Your Glasses' Command Line"
 
-PulseG2 intentionally uses the official **Telegram Bot API as an opt-in priority lane** (direct bot chats, forwarded urgent messages, or team ops groups where the bot is added) rather than scraping hundreds of noisy personal group chats into your field of view.
+PulseG2 intentionally uses the official **Telegram Bot API + Sovereign Node Relay** as an opt-in priority lane (direct bot chats, forwarded urgent messages, or team ops groups where the bot is added) rather than full-account MTProto scraping. That architectural choice is deliberate for smart glasses: **zero personal Telegram session credentials are ever exposed to third-party servers, zero 500-group spam can blind your field of view while walking**, and you gain true two-way `/cue`, `/brief`, `/shield`, and `/vip` remote lens control plus cross-lingual voice replies with English `MEANING:` back-translation.
 
 Communication is genuinely **bidirectional**:
 - **Glasses → Telegram:** Confirmed AI Action Chips, Smart Replies, and translated 16 kHz Voice Replies dispatched server-side via `POST /api/telegram/send`.

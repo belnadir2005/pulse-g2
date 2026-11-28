@@ -1,44 +1,42 @@
 # PulseG2 — Telegram Action Layer & Safety-Gated Voice HUD for Even Realities G2
 
-> **What PulseG2 does that Even AI cannot do alone:** *PulseG2 turns live Telegram messages into explicitly confirmed, cross-lingual replies (with an on-lens English `MEANING:` check) that also pin persistent reminders to your lens—which Even AI cannot do on its own.*
+> **PulseG2 turns live Telegram messages into explicitly confirmed, cross-lingual replies (with an on-lens English `MEANING:` check) while automatically pinning persistent reminders to the Even Realities G2 lens.**
 >
-> **Heads Up: Even Realities Hackathon** · Primary Track: **`Track 01 (Messaging & News)`** · Secondary Track: **`Track 04 (AI Assistants & Work — OpenRouter / Gemini)`** · Special Prize: **`Best Telegram Integration`**  
-> **[▶ Watch 2-Min Live Demo](https://youtu.be/__FwQKx9qJ8)** · **[🌐 Try 1-Click Live Web Demo (Simulated Data, Zero Keys)](https://belnadir2005.github.io/pulse-g2/)** · **[📦 Download pulse-g2.ehpk (v2.0.0 · 67.4 KB)](https://github.com/belnadir2005/pulse-g2/releases/tag/v2.0.0)**
-
-*(Safety notice: designed as a deliberate focus session for stationary glances or brief hands-busy checks while walking—**never for driving**. All live API and display checks were verified in **`evenhub-simulator` (v0.9.5)**; physical Even G2 hardware has not yet been tested.)*
+> **What PulseG2 does that Even AI cannot do alone:** *Even AI answers general voice prompts, whereas PulseG2 connects an approved Telegram messaging channel to AI-assisted intent extraction, cross-lingual confirmed replies with an on-lens English meaning check, persistent G2 Cue Cards, and owner-locked remote Telegram control.*
+>
+> **Heads Up: Even Realities Hackathon** · Primary Track: **`Track 01: Messaging & News`** · Special Prize: **`Best Telegram Integration ($1,000)`**  
+> **[▶ Watch 2-Min Live Demo (Real Telegram + Gemini)](https://youtu.be/__FwQKx9qJ8)** · **[🌐 Try 1-Click Live Web Demo (Simulated Data, Zero Keys)](https://belnadir2005.github.io/pulse-g2/)** · **[📦 Download pulse-g2.ehpk (v2.0.0 · 67.4 KB)](https://github.com/belnadir2005/pulse-g2/releases/tag/v2.0.0)**
 
 ---
 
 ## 3-Step Account Connection & Quickstart (60 Seconds)
 
-- **Instant Simulated Tryout (No Keys Needed):** Open the **[1-Click Live Web Demo](https://belnadir2005.github.io/pulse-g2/)** *(uses simulated demo data with zero keys; live Telegram + Gemini runs are shown in the 2-minute video)* and click **`▶ Run 20s Judge Demo Sequence`**, or test **Default-NO Cancel (`sendMessage calls: 0`)** directly in your browser.
-- **Live Account Connection (Real Telegram Bot + Gemini or OpenRouter):**
-  1. **Create a Bot & Set Owner Chat ID (30s):** Message `@BotFather` on Telegram for `TELEGRAM_BOT_TOKEN`, copy `.env.example` to `.env`, and set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_OWNER_CHAT_ID` *(required so remote commands fail closed to your chat only)*, and either `GEMINI_API_KEY` or `OPENROUTER_API_KEY` *(Track 04 qualifying provider; leave blank for local heuristic mode)*.
-  2. **Start Self-Hosted Relay (`:8787`) + Companion (`:5173`):**
+- **1-Click Interactive Tryout (Simulated Data, Zero Keys):** Open **[https://belnadir2005.github.io/pulse-g2/](https://belnadir2005.github.io/pulse-g2/)** *(uses simulated demo data with zero keys; live Telegram + Gemini runs are shown in the 2-minute video)* and test **Default-NO Cancel (`Tap → Tap → Scroll/UNDO → sendMessage calls: 0` in simulator)** or **`▶ Run 20s Judge Demo Sequence`**.
+- **Step-by-Step Live Account Connection (Real Telegram Bot + Gemini or OpenRouter):**
+  1. **Create Bot & Set Owner Chat ID (30s):** Message `@BotFather` on Telegram for `TELEGRAM_BOT_TOKEN`, copy `.env.example` to `.env`, and set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_OWNER_CHAT_ID` *(required so remote commands fail closed to your chat only)*, and `GEMINI_API_KEY` or `OPENROUTER_API_KEY` *(leave blank for deterministic local heuristic fallback)*. Leave `PULSEG2_RELAY_SECRET` unset for local loopback dev (required only for remote/HTTPS relay deployments, where Companion **Setup → Optional Relay Pairing Secret** sends `X-PulseG2-Secret` on all `GET` and `POST` requests).
+  2. **Start Self-Hosted Node Relay (`:8787`) + Companion (`:5173`):**
      ```powershell
      npm install
      npm run dev
      ```
-  3. **Launch EvenHub G2 Simulator (in a second terminal) & Forward Priority Chats:**
+  3. **Launch EvenHub G2 Simulator (second terminal) & Send Priority Messages:**
      ```powershell
      npx evenhub-simulator -g http://localhost:5173
      ```
-     *(On Windows, double-click `START-SIMULATOR.bat` to launch both together. Send direct messages, forward urgent threads, or add your bot to a team ops group.)*
-
-> **Standalone `.ehpk` backend reachability:** `pulse-g2.ehpk` (`69,056` bytes / `67.4 KB`) contains zero API keys and connects to `server/` via **Setup → Backend URL Override** + **`PULSEG2_RELAY_SECRET` (`X-PulseG2-Secret`)**. *(Verified locally on Vite `:5173` → `:8787`; external HTTPS mobile `.ehpk` pairing is configurable via QR-pairing roadmap Milestone 1 and not yet tested on a separate physical device.)*
+     *(On Windows, double-click `START-SIMULATOR.bat` to launch both together. Send direct bot messages, forward urgent threads, or add your bot to a team ops group.)*
 
 ---
 
-## Core Differentiators (Leading With Cross-Lingual Write Safety)
+## Signature End-to-End Workflow (Write Quality & Safety Moat)
 
-Because Even OS runs one foreground app at a time, PulseG2 is built as a **deliberate focus mode** when your hands are busy:
+**English voice input → translated French/Spanish/Arabic reply → on-lens English `MEANING:` check → explicit Default-NO confirmation → live Telegram delivery → automatic persistent Cue Card:**
 
-1. **16 kHz Cross-Lingual Voice Replies With On-Lens English `MEANING:` Verification (Unique Moat):** Hold the temple mic and speak in English to an incoming French, Spanish, or Arabic Telegram message. PulseG2 encodes 16 kHz mono PCM16LE into a 44-byte RIFF/WAV payload, transcribes & translates via `/api/stt` (Gemini native audio / OpenRouter / Whisper / local fallback), and stages **`VOICE DRAFT [EN->FR]`** showing **both** the translated outbound reply **and** its English `MEANING:` back-translation directly beneath it on the `576×288` lens before Default-NO confirmation.
-2. **Default-NO Safety Gate (Explicit Confirmation — No Telegram `sendMessage` Call on Cancel/Timeout):** Default-NO Safe Mode is **ON by default** for every outbound workflow with verified countdown windows (**Action Chips: `4s`**, **Voice Drafts: `4s`**, **Smart Replies: `3s`**). The lens shows the exact recipient, outgoing reply text, and extracted action details:
+1. **16 kHz Cross-Lingual Voice Replies With On-Lens English `MEANING:` Check:** Hold the temple mic and speak in English to an incoming French, Spanish, or Arabic Telegram message. PulseG2 encodes 16 kHz mono PCM16LE into a 44-byte RIFF/WAV payload, transcribes and translates via `/api/stt` (Gemini native audio / OpenRouter / Whisper / local fallback), and stages **`VOICE DRAFT [EN->FR]`** showing **both** the translated outbound reply **and** its English `MEANING:` back-translation beneath it on the `576×288` lens before confirmation.
+2. **Default-NO Safety Gate (Explicit Confirmation — No Telegram `sendMessage` Call on Cancel/Timeout):** Default-NO Safe Mode is **ON by default** across every outbound path with distinct countdown windows (**Action Chips: `4s`**, **Voice Drafts: `4s`**, **Smart Replies: `3s`**). The lens shows recipient, exact reply text, and extracted details:
    - **Tap** = `SEND NOW`
-   - **Scroll or Timeout** = `CANCELLED` (**no Telegram `sendMessage` API call is made**)
+   - **Scroll or Timeout** = `CANCELLED` (**no Telegram `sendMessage` call is made**)
    - Hands-free auto-send on timeout is **opt-in only** via Setup.
-3. **AI Action Chips (Reply + Persistent Cue Card in a 3-Tap Safety Flow):** Gemini 3 Flash or OpenRouter distills urgent messages to ≤12 words and extracts concrete meeting times, deadlines, or room changes (`"Move 4pm call to 5:30?"`) into an Action Chip (`[1-TAP: ACCEPT + PIN 17:30 CUE]`). The deliberate hardware safety flow is **3 taps** (`open drawer → arm Default-NO gate → tap SEND NOW`), which both dispatches the Telegram reply and pins a persistent Cue Card to the glasses.
+3. **AI Action Chips (3-Tap Safety Flow → Reply + Persistent Cue Card):** Gemini 3 Flash or OpenRouter (with deterministic local heuristics when offline/zero-key) distills incoming messages to ≤12 words and extracts concrete times, deadlines, or room changes (`"Move 4pm call to 5:30?"`) into an Action Chip (`[1-TAP: ACCEPT + PIN 17:30 CUE]`). Executing the chip uses a deliberate **3-tap safety flow** (`open drawer → arm Default-NO gate → tap SEND NOW`) that dispatches the Telegram reply and auto-pins a persistent Cue Card onto the lens.
 
 ---
 
@@ -54,10 +52,10 @@ Because Even OS runs one foreground app at a time, PulseG2 is built as a **delib
 
 ---
 
-## Best Telegram Integration — Opt-In Bot API vs Full-Account MTProto
+## Best Telegram Integration — Opt-In Bot API & Fail-Closed Remote Control
 
-- **What PulseG2 can read (deliberate least-privilege scope):** PulseG2 uses the official **Telegram Bot API + self-hosted Node relay (`server/`)** as an opt-in priority lane—reading only direct messages to your bot, urgent messages you forward to it, or ops groups where you add the bot. Unlike full-account MTProto clients, **zero personal Telegram session tokens or 2FA credentials are ever stored**, and noisy personal group chats never blind your field of view while walking. *(An optional self-hosted MTProto bridge is a single-line post-hackathon roadmap item.)*
-- **Bidirectional Control (Fail-Closed Owner Lock):** Remote bot commands require an explicitly configured `TELEGRAM_OWNER_CHAT_ID` (never auto-promoting the first arbitrary sender; fails closed if unset). Unauthorized chat IDs are blocked server-side with zero state leak:
+- **What PulseG2 can read:** Uses the official **Telegram Bot API + self-hosted Node relay (`server/`)** as an opt-in priority lane (direct bot chats, forwarded urgent messages, or team ops groups where the bot is added)—never storing personal MTProto session or 2FA credentials and never flooding your field of view with noisy personal groups.
+- **Bidirectional Remote Control (Fail-Closed Owner Lock):** Requires explicitly configured `TELEGRAM_OWNER_CHAT_ID` (never auto-promotes the first arbitrary sender; fails closed if unset). Unauthorized chats are blocked server-side with zero state leak:
   - `/brief` — Pushes a 3-line priority digest to the G2 lens and replies in Telegram.
   - `/cue <text>` — Remotely pins a persistent Cue Card onto the glasses.
   - `/shield on` / `/shield off` — Toggles **Quiet Commute Shield** (holds low-priority chatter silently; only `[!URGENT]` and `[!VIP]` alerts break through).
@@ -65,7 +63,7 @@ Because Even OS runs one foreground app at a time, PulseG2 is built as a **delib
 
 ---
 
-## Architecture & Prompt-Injection Safety
+## Architecture & Technical Proof
 
 ```mermaid
 flowchart LR
@@ -77,30 +75,15 @@ flowchart LR
   SDK <-->|"EventSourceType (L / R / Ring)\n+ 16kHz audioEvent PCM"| G2["Even Realities G2 /\nevenhub-simulator (-g)"]
 ```
 
-- **Prompt-Injection Defense (Verified What Code Enforces):** Untrusted Telegram message text is sent to Gemini/OpenRouter strictly for structured JSON distillation (`summary12w`, `priority`, `actionIntent`), and **can never trigger an outbound Telegram `sendMessage` call directly**. Every extracted chip or reply is rendered verbatim (recipient + exact reply text + cue title) behind the **Default-NO Safety Gate** requiring an explicit human tap, and non-owner remote commands are blocked server-side (`TELEGRAM_OWNER_CHAT_ID`). Verified by automated Vitest regression tests (`tests/pulseg2.test.ts` & `tests/backend.test.mjs`).
-
----
-
-## Technical Evidence & Verification Matrix
-
-*Hardware note: All display, gesture, latency, and audio checks below were verified in **`evenhub-simulator` (v0.9.5)** and automated Vitest tests. **Physical Even G2 hardware has not yet been tested.***
+- **Prompt-Injection Defense (Verified What Code Enforces):** Untrusted Telegram text is used solely for structured JSON extraction (`summary12w`, `priority`, `actionIntent`) and cannot invoke `/api/telegram/send` directly. Every extracted reply/action is displayed verbatim behind the Default-NO confirmation gate requiring an explicit tap, and non-owner remote commands are blocked server-side. Verified by automated Vitest regression tests (`tests/pulseg2.test.ts` & `tests/backend.test.mjs`).
 
 | Layer | Implemented Details | Verified Evidence & Exact Numbers |
 | :--- | :--- | :--- |
-| **Hardened Self-Hosted Relay (`server/`)** | Local Node HTTP relay (`:8787`), `.env` auto-loading, masked `/api/config`, fail-closed `TELEGRAM_OWNER_CHAT_ID` (never auto-enrolls first stranger), `PULSEG2_RELAY_SECRET` enforced on **both `GET` and `POST`** sensitive routes (`401`), **default-deny non-loopback `Host` & foreign `Origin` (`403`, no wildcard CORS)** when secret is unset, zero external API URLs or secrets in `dist/`. | **Verified:** `8/8` backend security & route tests (`tests/backend.test.mjs`) + static scan of `dist/assets/*.js` (`0` leaks). |
+| **Hardened Self-Hosted Relay (`server/`)** | Local single-user Node HTTP relay (`:8787`), `.env` auto-loading, masked `/api/config`, fail-closed `TELEGRAM_OWNER_CHAT_ID`, `PULSEG2_RELAY_SECRET` enforced on **both `GET` and `POST`** sensitive routes (`401`), **default-deny non-loopback `Host` & foreign `Origin` (`403`, no wildcard CORS)** when secret is unset. | **`8/8`** backend security & route tests (`tests/backend.test.mjs`) + live loopback & secret smoke tests + `0` API keys or external URLs in `dist/assets/*.js`. |
 | **G2 Display & SDK `0.0.16` (`src/hud/`)** | 3-zone `576×288` layout (`zOrderIndex` 1..3, `textColor` 2 chrome vs 4 body), 6-item `MenuContainerProperty` (`<= 32` UTF-8 bytes), 120ms serialized BLE queue, protobuf zero-value `CLICK_EVENT` guard, `EventSourceType` (`GLASSES_R`, `GLASSES_L`, `RING`), LVGL Arabic-to-Latin/emoji sanitizer. | **Verified in `evenhub-simulator` (v0.9.5, `0` console errors) + official SDK container validator.** |
-| **Measured Latencies (Simulator, Live APIs)** | Real Telegram Bot API + live Gemini (`gemini-3-flash-preview`, with faster `gemini-3.1-flash-lite-preview` & OpenRouter options) + 16 kHz PCM16LE → 44-byte RIFF/WAV `/api/stt`. | **AI Triage (simulator, `n=5` live Gemini 3 Flash trials):** median **`4.09s`** (`3.79s–6.48s`; dominated by Gemini structured JSON round-trip; `gemini-3.1-flash-lite-preview` offers a faster path). **Narrated demo `Alert→Sent`:** `18s–32s` (includes human speech/reading pause between alert and tap). **3-tap gate mechanics (simulator):** `0.77s`. **Telegram `getMe`:** `159ms`. |
-| **Automated Tests & `.ehpk` Bundle** | **25 passing Vitest tests** (`tests/backend.test.mjs`: `8`, `tests/pulseg2.test.ts`: `17`): `GET`+`POST` `401` relay auth, `403` foreign origin / non-loopback host, fail-closed owner enrollment, all 4 non-owner commands blocked, prompt-injection zero-send guard, Default-NO expiry/scroll cancel = `0` Telegram `sendMessage` calls, EN `MEANING:` check, WAV headers, timing telemetry, LVGL sanitizer, input-focus guards. | **`25 / 25` passing** · Valid **`pulse-g2.ehpk` (`69,056` bytes / `67.4 KB`, `min_app_version 2.2.10`)** attached to Release **`v2.0.0`** *(video Proof Card shows `67.1 KB` / `20` tests prior to adding the 5-line GitHub Pages static guard and 5 extra security tests)*. |
-| **Live 1-Click Web Demo (GitHub Pages)** | Static Zero-Key build (`https://belnadir2005.github.io/pulse-g2/`) with simulated demo data for instant judge evaluation without installing Node or credentials. | **Verified Live:** HTTP `200`, `0` console errors, `0` failed requests, Default-NO Cancel (`sendMessage calls: 0`, `Cancelled safely: 1`), 1-Tap Confirm, and 20s Demo Sequence passing. |
-
----
-
-## Demo Verification Checklist (Nov 28 Organizer Criteria)
-
-- **Real data live end-to-end:** Shown in the [2-minute YouTube demo](https://youtu.be/__FwQKx9qJ8) running live `@PulseG2_HUB_Bot` + live Gemini 3 Flash in `evenhub-simulator` (no slide decks).
-- **1-sentence differentiator:** Placed at the top of this README and DoraHacks BUIDL.
-- **Step-by-step account connection:** Documented in the 3-step section above (`@BotFather` + `TELEGRAM_OWNER_CHAT_ID` → `npm run dev` → `evenhub-simulator`).
-- **Interactive Default-NO Cancel verification:** Proven by automated Vitest tests and testable in 1 click on the [Live Web Demo](https://belnadir2005.github.io/pulse-g2/) (`Tap → Tap → Scroll/UNDO → sendMessage calls: 0`).
+| **Measured Latencies (Simulator, Live APIs)** | Real Telegram Bot API + live Gemini (`gemini-3-flash-preview`, with faster `gemini-3.1-flash-lite-preview` & OpenRouter options) + 16 kHz PCM16LE → 44-byte RIFF/WAV `/api/stt`. | **AI Triage (simulator, `n=5` live Gemini 3 Flash trials):** median **`4.09s`** (`3.79s–6.48s`; dominated by Gemini structured JSON round-trip). **Narrated demo `Alert→Sent`:** `18s–32s` (includes human narration/reading pause). **3-tap gate mechanics (simulator):** `0.77s`. **Telegram `getMe`:** `159ms`. |
+| **Automated Tests & `.ehpk` Bundle** | **`25 / 25` passing Vitest tests** (`tests/backend.test.mjs`: `8`, `tests/pulseg2.test.ts`: `17`) verifying `GET`+`POST` `401` auth, `403` foreign Origin/non-loopback Host, fail-closed owner lock, all 4 non-owner commands blocked, prompt-injection zero-send guard, Default-NO expiry/scroll cancel (`sendMessage calls: 0` in simulator/tests), EN `MEANING:` check, WAV headers, LVGL sanitizer, and input-focus guards. | **`25 / 25` passing** · Valid **`pulse-g2.ehpk` (`69,056` bytes / `67.4 KB`, `min_app_version 2.2.10`)** attached to Release **`v2.0.0`**. *The `.ehpk` frontend bundle is unchanged; the post-release relay hardening (`43f7cd9`) is live on `main`.* |
+| **Live 1-Click Web Demo (GitHub Pages)** | Static Zero-Key build (`https://belnadir2005.github.io/pulse-g2/`) with simulated demo data for instant judge evaluation. | **Verified Live:** HTTP `200`, `0` console errors, `0` failed requests, Default-NO Cancel (`sendMessage calls: 0` in simulator), 1-Tap Confirm, and 20s Demo Sequence passing. |
 
 ---
 
@@ -118,20 +101,11 @@ flowchart LR
 
 ---
 
-## Originality & Pre-Existing Open-Source Libraries (Built Nov 23–29, 2026)
+## Honest Limitations, Originality & Roadmap
 
-100% of PulseG2's application, HUD, audio WAV encoder, self-hosted Node relay, and Vitest suite (`src/`, `server/`, `tests/`, `scripts/`) was authored from scratch during the **Heads Up: Even Realities Hackathon (Nov 23–29, 2026)**. Pre-existing open-source packages used: `@evenrealities/even_hub_sdk`, `@evenrealities/evenhub-cli`, `@evenrealities/evenhub-simulator`, `vite`, `typescript`, `vitest`, and `jsdom`.
-
----
-
-## Target Users, Estimated Unit Economics & Roadmap
-
-- **Initial Customer Segment:** Telegram-heavy on-call engineers, event/field-operations crews, couriers, and multilingual workers needing concise hands-busy triage.
-- **Estimated Unit Economics (Arithmetic & Assumptions Explicit):** At ~50 triaged messages/day × (~400 input + ~150 output = ~550 tokens/msg) ≈ **0.825M tokens/user/month**. At Flash-Lite tier pricing (~\$0.10–\$0.40 per 1M tokens), estimated text-triage inference cost is roughly **\$0.08–\$0.33/user/month** *(unvalidated estimate; voice audio minutes add marginal STT cost)*.
-- **Monetization Hypothesis (Unvalidated):** Free self-hosted Bring-Your-Own-Bot relay (`server/`), plus a proposed **\$5–\$9/month** managed HTTPS relay tier.
-- **Post-Hackathon Roadmap:**
-  1. **Milestone 1 — Mobile QR Pairing & Physical G2 Testing:** One-scan QR pairing code from Companion → self-hosted HTTPS relay (zero manual URL/secret typing inside mobile WebView) + physical Even G2 BLE, temple touch, and temple mic testing.
-  2. **Milestone 2 — Optional Self-Hosted MTProto Bridge:** Opt-in local personal-inbox bridge for users who want selected personal DMs without exposing credentials to third-party servers.
+- **Honest Limitations:** Verified in **`evenhub-simulator` (v0.9.5)** with real Telegram and Gemini APIs; **not yet tested on physical Even G2 hardware**. Scope is an opt-in Telegram Bot API priority lane (not unrestricted full-account personal-inbox MTProto), designed as a foreground-only focus mode for stationary glances or brief hands-busy checks (**never for driving**). The self-hosted relay (`server/`) is a single-user local relay, not a multi-tenant production cloud service.
+- **Originality & Pre-Existing Libraries (Built Nov 25–28, 2026 during the Nov 23–29 Hackathon):** 100% of PulseG2's code (`src/`, `server/`, `tests/`, `scripts/`) was written during the hackathon window using standard open-source dependencies (`@evenrealities/even_hub_sdk`, `@evenrealities/evenhub-cli`, `@evenrealities/evenhub-simulator`, `vite`, `typescript`, `vitest`, `jsdom`).
+- **Estimated Unit Economics & Roadmap:** At ~50 triaged messages/day × (~400 input + ~150 output = ~550 tokens/msg) ≈ **0.825M tokens/user/month** × ~\$0.10–\$0.40/1M (Flash-Lite tier) ≈ **\$0.08–\$0.33/user/month estimated** *(unvalidated estimate; voice audio minutes add marginal STT cost)*. Roadmap Milestone 1: **QR-code pairing for mobile `.ehpk` → self-hosted HTTPS relay** + physical Even G2 hardware testing; Milestone 2: optional self-hosted MTProto personal-DM bridge.
 
 ---
 

@@ -5,7 +5,7 @@
 > **What PulseG2 does that Even AI cannot do alone:** *Even AI answers general voice prompts, whereas PulseG2 connects an approved Telegram messaging channel to AI-assisted intent extraction, cross-lingual confirmed replies with an on-lens English meaning check, persistent G2 Cue Cards, and owner-locked remote Telegram control.*
 >
 > **Heads Up: Even Realities Hackathon** · Primary Track: **`Track 01: Messaging & News`** · Special Prize: **`Best Telegram Integration ($1,000)`**  
-> **[▶ Watch 2-Min Live Demo (Real Telegram + Gemini)](https://youtu.be/__FwQKx9qJ8)** · **[🌐 Try 1-Click Live Web Demo (Simulated Data, Zero Keys)](https://belnadir2005.github.io/pulse-g2/)** · **[📦 Download pulse-g2.ehpk (v2.0.0 · 67.4 KB)](https://github.com/belnadir2005/pulse-g2/releases/tag/v2.0.0)**
+> **[▶ Watch 2:32 Live Demo (With Live Cancel Proof @ 1:24)](https://youtu.be/eCfJjNiswp0)** · **[🌐 Try 1-Click Live Web Demo (Simulated Data, Zero Keys)](https://belnadir2005.github.io/pulse-g2/)** · **[📦 Download pulse-g2.ehpk (v2.0.0 · 67.4 KB)](https://github.com/belnadir2005/pulse-g2/releases/tag/v2.0.0)**
 
 ---
 

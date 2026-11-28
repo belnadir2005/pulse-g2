@@ -118,6 +118,7 @@ describe('PulseG2 Backend Server (/api/*) & .env Security', () => {
   it('proxies /api/telegram/test, /api/telegram/updates (messages + commands), and /api/telegram/send cleanly', async () => {
     const srv = await startTestServer({
       TELEGRAM_BOT_TOKEN: '555:MockBotToken',
+      TELEGRAM_OWNER_CHAT_ID: '4242',
     })
 
     globalThis.fetch = async (input, init) => {
@@ -239,6 +240,166 @@ describe('PulseG2 Backend Server (/api/*) & .env Security', () => {
       expect(fetchSpy).toHaveBeenCalledTimes(1)
     } finally {
       await srv.close()
+    }
+  })
+
+  it('protects BOTH GET and POST /api/telegram/updates + /api/config with 401 when PULSEG2_RELAY_SECRET is set', async () => {
+    const srv = await startTestServer({
+      TELEGRAM_BOT_TOKEN: '555:MockBotToken',
+      TELEGRAM_OWNER_CHAT_ID: '4242',
+      PULSEG2_RELAY_SECRET: 'relay-lock-2026',
+    })
+
+    globalThis.fetch = async (input, init) => {
+      if (String(input).startsWith('https://api.telegram.org/bot555:MockBotToken/getUpdates')) {
+        return new Response(JSON.stringify({ ok: true, result: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return originalFetch(input, init)
+    }
+
+    try {
+      // GET without auth -> 401
+      const getUnauth = await originalFetch(`${srv.baseUrl}/api/telegram/updates?offset=0`)
+      expect(getUnauth.status).toBe(401)
+      const cfgUnauth = await originalFetch(`${srv.baseUrl}/api/config`)
+      expect(cfgUnauth.status).toBe(401)
+
+      // GET with valid secret -> 200
+      const getAuth = await originalFetch(`${srv.baseUrl}/api/telegram/updates?offset=0`, {
+        headers: { 'X-PulseG2-Secret': 'relay-lock-2026' },
+      })
+      expect(getAuth.status).toBe(200)
+
+      // POST without auth -> 401; POST with valid secret -> 200
+      const postUnauth = await originalFetch(`${srv.baseUrl}/api/telegram/updates`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ offset: 0 }),
+      })
+      expect(postUnauth.status).toBe(401)
+
+      const postAuth = await originalFetch(`${srv.baseUrl}/api/telegram/updates`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer relay-lock-2026',
+        },
+        body: JSON.stringify({ offset: 0 }),
+      })
+      expect(postAuth.status).toBe(200)
+    } finally {
+      await srv.close()
+    }
+  })
+
+  it('rejects foreign Origin and non-loopback Host with 403 and never sends wildcard CORS', async () => {
+    const srv = await startTestServer({
+      TELEGRAM_BOT_TOKEN: '555:MockBotToken',
+      TELEGRAM_OWNER_CHAT_ID: '4242',
+    })
+
+    try {
+      // Foreign Origin -> 403 and NO wildcard ACAO header
+      const foreignOriginRes = await originalFetch(`${srv.baseUrl}/api/config`, {
+        headers: { Origin: 'https://evil.example.com' },
+      })
+      expect(foreignOriginRes.status).toBe(403)
+      expect(foreignOriginRes.headers.get('access-control-allow-origin')).toBeNull()
+
+      // Non-loopback Host header via raw Node http.request -> 403
+      const port = Number(new URL(srv.baseUrl).port)
+      const badHostStatus = await new Promise((resolve, reject) => {
+        const req = http.request(
+          {
+            hostname: '127.0.0.1',
+            port,
+            path: '/api/config',
+            method: 'GET',
+            headers: { Host: 'attacker.example.com' },
+          },
+          res => {
+            res.resume()
+            resolve(res.statusCode)
+          },
+        )
+        req.on('error', reject)
+        req.end()
+      })
+      expect(badHostStatus).toBe(403)
+
+      // Allowed localhost Origin -> 200 + explicit echoed origin (not '*')
+      const localOriginRes = await originalFetch(`${srv.baseUrl}/api/config`, {
+        headers: { Origin: 'http://localhost:5173' },
+      })
+      expect(localOriginRes.status).toBe(200)
+      expect(localOriginRes.headers.get('access-control-allow-origin')).toBe('http://localhost:5173')
+    } finally {
+      await srv.close()
+    }
+  })
+
+  it('enforces fail-closed owner enrollment: unconfigured owner disables remote commands and non-owner commands are blocked', async () => {
+    const mockUpdates = [
+      { update_id: 201, message: { chat: { id: 9999 }, from: { first_name: 'Stranger', username: 'stranger' }, text: '/start', date: 1732500001 } },
+      { update_id: 202, message: { chat: { id: 9999 }, from: { first_name: 'Stranger', username: 'stranger' }, text: '/brief', date: 1732500002 } },
+      { update_id: 203, message: { chat: { id: 9999 }, from: { first_name: 'Stranger', username: 'stranger' }, text: '/cue Malicious cue', date: 1732500003 } },
+      { update_id: 204, message: { chat: { id: 9999 }, from: { first_name: 'Stranger', username: 'stranger' }, text: '/shield on', date: 1732500004 } },
+      { update_id: 205, message: { chat: { id: 9999 }, from: { first_name: 'Stranger', username: 'stranger' }, text: '/vip @stranger', date: 1732500005 } },
+      { update_id: 206, message: { chat: { id: 4242 }, from: { first_name: 'Owner', username: 'owner' }, text: '/cue Legit owner cue', date: 1732500006 } },
+    ]
+
+    globalThis.fetch = async (input, init) => {
+      if (String(input).startsWith('https://api.telegram.org/bot555:MockBotToken/getUpdates')) {
+        return new Response(JSON.stringify({ ok: true, result: mockUpdates }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return originalFetch(input, init)
+    }
+
+    // Case A: No TELEGRAM_OWNER_CHAT_ID configured -> first sender CANNOT become owner; all commands fail closed
+    const srvUnconfigured = await startTestServer({ TELEGRAM_BOT_TOKEN: '555:MockBotToken' })
+    try {
+      const resA = await originalFetch(`${srvUnconfigured.baseUrl}/api/telegram/updates`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ offset: 0 }),
+      })
+      const jsonA = await resA.json()
+      expect(jsonA.ok).toBe(true)
+      expect(jsonA.commands).toEqual([])
+      expect(jsonA.blockedCommandsCount).toBe(6)
+      expect(jsonA.ownerLockWarning).toContain('TELEGRAM_OWNER_CHAT_ID')
+
+      const cfgA = await (await originalFetch(`${srvUnconfigured.baseUrl}/api/config`)).json()
+      expect(cfgA.defaultChatId).toBe('')
+    } finally {
+      await srvUnconfigured.close()
+    }
+
+    // Case B: Configured owner 4242 -> ONLY owner's command passes; stranger's /brief, /cue, /shield, /vip are blocked
+    const srvConfigured = await startTestServer({
+      TELEGRAM_BOT_TOKEN: '555:MockBotToken',
+      TELEGRAM_OWNER_CHAT_ID: '4242',
+    })
+    try {
+      const resB = await originalFetch(`${srvConfigured.baseUrl}/api/telegram/updates`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ offset: 0 }),
+      })
+      const jsonB = await resB.json()
+      expect(jsonB.ok).toBe(true)
+      expect(jsonB.commands.length).toBe(1)
+      expect(jsonB.commands[0].chatId).toBe(4242)
+      expect(jsonB.commands[0].command).toBe('cue')
+      expect(jsonB.blockedCommandsCount).toBe(5)
+    } finally {
+      await srvConfigured.close()
     }
   })
 })

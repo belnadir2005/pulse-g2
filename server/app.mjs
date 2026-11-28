@@ -5,15 +5,45 @@ import { runServerStt } from './stt.mjs'
 
 const MAX_BODY_BYTES = 12 * 1024 * 1024 // 12 MB cap for WAV audio payloads
 
-function setCorsHeaders(res) {
-  res.setHeader('Access-Control-Allow-Origin', '*')
+function isLoopbackHostHeader(hostHeader) {
+  const raw = String(hostHeader || '').trim().toLowerCase()
+  if (!raw) return false
+  // Handle IPv6 [::1]:8787 or IPv4/hostname localhost:8787 / 127.0.0.1:8787
+  if (raw.startsWith('[::1]')) {
+    const rest = raw.slice(5)
+    return rest === '' || /^:\d+$/.test(rest)
+  }
+  const hostOnly = raw.split(':')[0]
+  return hostOnly === 'localhost' || hostOnly === '127.0.0.1'
+}
+
+function isAllowedOrigin(originHeader, extraAllowedOrigins = []) {
+  const origin = String(originHeader || '').trim()
+  if (!origin) return true
+  if (extraAllowedOrigins.includes(origin)) return true
+  try {
+    const u = new URL(origin)
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false
+    const host = u.hostname.toLowerCase()
+    return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1'
+  } catch {
+    return false
+  }
+}
+
+function setCorsHeaders(req, res, extraAllowedOrigins = []) {
+  const origin = String(req?.headers?.origin || '').trim()
+  if (origin && isAllowedOrigin(origin, extraAllowedOrigins)) {
+    res.setHeader('Access-Control-Allow-Origin', origin)
+    res.setHeader('Vary', 'Origin')
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-PulseG2-Secret')
   res.setHeader('Cache-Control', 'no-store')
 }
 
-function sendJson(res, statusCode, payload) {
-  setCorsHeaders(res)
+function sendJson(req, res, statusCode, payload, extraAllowedOrigins = []) {
+  setCorsHeaders(req, res, extraAllowedOrigins)
   res.statusCode = statusCode
   res.setHeader('Content-Type', 'application/json; charset=utf-8')
   res.end(JSON.stringify(payload))
@@ -59,6 +89,7 @@ export function createPulseG2Handler(envSource = process.env) {
   const state = {
     telegramBotToken: envDefaults.telegramBotToken,
     telegramSource: envDefaults.telegramBotToken ? 'env' : 'none',
+    ownerChatId: envDefaults.ownerChatId,
     defaultChatId: envDefaults.defaultChatId,
     aiProvider: envDefaults.aiProvider,
     aiApiKey: envDefaults.aiApiKey,
@@ -66,6 +97,7 @@ export function createPulseG2Handler(envSource = process.env) {
     aiModel: envDefaults.aiModel,
     openaiApiKey: envDefaults.openaiApiKey,
     relaySecret: envDefaults.relaySecret,
+    allowedOrigins: [...envDefaults.allowedOrigins],
     vipHandles: [...envDefaults.vipHandles],
     lastVerifiedBot: null,
   }
@@ -112,9 +144,16 @@ export function createPulseG2Handler(envSource = process.env) {
    * @param {import('node:http').ServerResponse} res
    */
   async function handler(req, res) {
-    setCorsHeaders(res)
+    const respond = (statusCode, payload) => sendJson(req, res, statusCode, payload, state.allowedOrigins)
+    setCorsHeaders(req, res, state.allowedOrigins)
     const method = (req.method || 'GET').toUpperCase()
     if (method === 'OPTIONS') {
+      const origin = String(req.headers?.origin || '').trim()
+      if (origin && !isAllowedOrigin(origin, state.allowedOrigins)) {
+        res.statusCode = 403
+        res.end()
+        return
+      }
       res.statusCode = 204
       res.end()
       return
@@ -124,10 +163,10 @@ export function createPulseG2Handler(envSource = process.env) {
     const pathname = urlObj.pathname
 
     try {
-      // 1. Health & live capabilities
+      // 1. Health & live capabilities (liveness probe — never returns message contents or secrets)
       if (method === 'GET' && pathname === '/api/health') {
         const cfg = getPublicConfig()
-        return sendJson(res, 200, {
+        return respond(200, {
           ok: true,
           service: 'pulseg2-backend',
           version: '2.0.0',
@@ -143,17 +182,29 @@ export function createPulseG2Handler(envSource = process.env) {
         })
       }
 
-      // 2. Read safe config metadata (never returns raw secret keys)
-      if (method === 'GET' && pathname === '/api/config') {
-        return sendJson(res, 200, getPublicConfig())
+      // Security Layer A: When PULSEG2_RELAY_SECRET is configured, require it on ALL sensitive GET + POST routes
+      if (state.relaySecret) {
+        if (!isAuthorizedRelayRequest(req)) {
+          return respond(401, {
+            ok: false,
+            error: 'Unauthorized: missing or invalid X-PulseG2-Secret header for protected relay.',
+          })
+        }
+      } else {
+        // Security Layer B (Default-Deny when secret unset): only allow loopback Host + absent/allowlisted Origin
+        const hostHeader = String(req.headers?.host || '')
+        const originHeader = String(req.headers?.origin || '').trim()
+        if (!isLoopbackHostHeader(hostHeader) || (originHeader && !isAllowedOrigin(originHeader, state.allowedOrigins))) {
+          return respond(403, {
+            ok: false,
+            error: 'Forbidden: set PULSEG2_RELAY_SECRET for remote access; local relay rejects non-loopback hosts and foreign origins.',
+          })
+        }
       }
 
-      // Enforce shared relay pairing secret on mutating/external-API routes when PULSEG2_RELAY_SECRET is configured
-      if (method === 'POST' && !isAuthorizedRelayRequest(req)) {
-        return sendJson(res, 401, {
-          ok: false,
-          error: 'Unauthorized: missing or invalid X-PulseG2-Secret header for protected relay.',
-        })
+      // 2. Read safe config metadata (never returns raw secret keys)
+      if (method === 'GET' && pathname === '/api/config') {
+        return respond(200, getPublicConfig())
       }
 
       // 3. Update runtime backend config from Setup UI
@@ -169,8 +220,12 @@ export function createPulseG2Handler(envSource = process.env) {
           state.lastVerifiedBot = null
         }
 
-        if (typeof body.defaultChatId === 'string') {
+        if (typeof body.ownerChatId === 'string') {
+          state.ownerChatId = body.ownerChatId.trim()
+          state.defaultChatId = state.ownerChatId
+        } else if (typeof body.defaultChatId === 'string') {
           state.defaultChatId = body.defaultChatId.trim()
+          state.ownerChatId = state.defaultChatId
         }
 
         if (typeof body.aiProvider === 'string' && ['heuristic', 'gemini', 'openrouter'].includes(body.aiProvider)) {
@@ -206,7 +261,7 @@ export function createPulseG2Handler(envSource = process.env) {
             .map(h => (h.startsWith('@') ? h : `@${h}`))
         }
 
-        return sendJson(res, 200, getPublicConfig())
+        return respond(200, getPublicConfig())
       }
 
       // 4. Test Telegram Bot Token via getMe
@@ -214,7 +269,7 @@ export function createPulseG2Handler(envSource = process.env) {
         const body = await readJsonBody(req)
         const token = (typeof body.token === 'string' && body.token.trim()) || state.telegramBotToken
         if (!token) {
-          return sendJson(res, 400, {
+          return respond(400, {
             ok: false,
             error: 'No Telegram Bot Token provided. Paste one in Setup or set TELEGRAM_BOT_TOKEN in .env.',
           })
@@ -226,21 +281,21 @@ export function createPulseG2Handler(envSource = process.env) {
             if (body.saveIfValid && body.token) state.telegramSource = 'runtime'
             state.lastVerifiedBot = bot
           }
-          return sendJson(res, 200, { ok: true, bot })
+          return respond(200, { ok: true, bot })
         } catch (err) {
-          return sendJson(res, 502, {
+          return respond(502, {
             ok: false,
             error: err instanceof Error ? err.message : String(err),
           })
         }
       }
 
-      // 5. Poll Telegram updates (messages + remote bot commands)
+      // 5. Poll Telegram updates (messages + owner-locked remote bot commands)
       if ((method === 'GET' || method === 'POST') && pathname === '/api/telegram/updates') {
         const body = method === 'POST' ? await readJsonBody(req) : {}
         const offset = Number(body.offset ?? urlObj.searchParams.get('offset') ?? 0) || 0
         if (!state.telegramBotToken) {
-          return sendJson(res, 200, {
+          return respond(200, {
             ok: false,
             demoMode: true,
             nextOffset: offset,
@@ -251,13 +306,37 @@ export function createPulseG2Handler(envSource = process.env) {
         }
         try {
           const result = await telegramGetUpdates(state.telegramBotToken, offset)
-          const firstChat = result.items[0]?.chatId || result.commands[0]?.chatId
-          if (firstChat && !state.defaultChatId) {
-            state.defaultChatId = String(firstChat)
+          // Fail-closed owner enrollment: NEVER auto-promote the first arbitrary sender to owner.
+          const configuredOwner = String(state.ownerChatId || state.defaultChatId || '').trim()
+          let authorizedCommands = []
+          let blockedCommandsCount = 0
+          let ownerLockWarning = ''
+
+          if (!configuredOwner) {
+            blockedCommandsCount = result.commands.length
+            if (result.commands.length > 0) {
+              ownerLockWarning = 'Remote commands disabled (fail-closed): set TELEGRAM_OWNER_CHAT_ID in .env to authorize owner commands.'
+            }
+          } else {
+            for (const cmd of result.commands) {
+              if (String(cmd.chatId) === configuredOwner) {
+                authorizedCommands.push(cmd)
+              } else {
+                blockedCommandsCount++
+              }
+            }
           }
-          return sendJson(res, 200, { ok: true, ...result })
+
+          return respond(200, {
+            ok: true,
+            nextOffset: result.nextOffset,
+            items: result.items,
+            commands: authorizedCommands,
+            blockedCommandsCount,
+            ...(ownerLockWarning ? { ownerLockWarning } : {}),
+          })
         } catch (err) {
-          return sendJson(res, 502, {
+          return respond(502, {
             ok: false,
             nextOffset: offset,
             items: [],
@@ -270,16 +349,16 @@ export function createPulseG2Handler(envSource = process.env) {
       // 6. Send Telegram message
       if (method === 'POST' && pathname === '/api/telegram/send') {
         const body = await readJsonBody(req)
-        const chatId = body.chatId || state.defaultChatId
+        const chatId = body.chatId || state.ownerChatId || state.defaultChatId
         const text = String(body.text || '').trim()
         if (!state.telegramBotToken) {
-          return sendJson(res, 400, { ok: false, error: 'Telegram Bot Token is not configured on backend.' })
+          return respond(400, { ok: false, error: 'Telegram Bot Token is not configured on backend.' })
         }
         try {
           const result = await telegramSendMessage(state.telegramBotToken, chatId, text)
-          return sendJson(res, 200, result)
+          return respond(200, result)
         } catch (err) {
-          return sendJson(res, 502, {
+          return respond(502, {
             ok: false,
             error: err instanceof Error ? err.message : String(err),
           })
@@ -293,7 +372,7 @@ export function createPulseG2Handler(envSource = process.env) {
         const aiApiKey = (typeof body.aiApiKey === 'string' && body.aiApiKey.trim()) || state.aiApiKey
         const aiModel = (typeof body.aiModel === 'string' && body.aiModel.trim()) || state.aiModel
         const testRes = await testAiConnection({ aiProvider, aiApiKey, aiModel })
-        return sendJson(res, testRes.ok ? 200 : 400, testRes)
+        return respond(testRes.ok ? 200 : 400, testRes)
       }
 
       // 8. AI Triage + Translation + Action-Intent Extraction
@@ -301,7 +380,7 @@ export function createPulseG2Handler(envSource = process.env) {
         const body = await readJsonBody(req)
         const rawText = String(body.rawText || '').trim()
         if (!rawText) {
-          return sendJson(res, 400, { ok: false, error: 'rawText is required.' })
+          return respond(400, { ok: false, error: 'rawText is required.' })
         }
         const vipHandles = Array.isArray(body.vipHandles) ? body.vipHandles : state.vipHandles
         const out = await runServerAiTriage({
@@ -314,7 +393,7 @@ export function createPulseG2Handler(envSource = process.env) {
           aiApiKey: state.aiApiKey,
           aiModel: body.aiModel || state.aiModel,
         })
-        return sendJson(res, 200, { ok: true, ...out })
+        return respond(200, { ok: true, ...out })
       }
 
       // 9. Speech-to-Text + Voice Action pipeline (16 kHz PCM WAV -> Gemini / OpenRouter / Whisper / Fallback)
@@ -334,12 +413,12 @@ export function createPulseG2Handler(envSource = process.env) {
           aiModel: state.aiModel,
           openaiApiKey: state.openaiApiKey,
         })
-        return sendJson(res, 200, out)
+        return respond(200, out)
       }
 
-      return sendJson(res, 404, { ok: false, error: `Unknown endpoint: ${method} ${pathname}` })
+      return respond(404, { ok: false, error: `Unknown endpoint: ${method} ${pathname}` })
     } catch (err) {
-      return sendJson(res, 500, {
+      return respond(500, {
         ok: false,
         error: err instanceof Error ? err.message : String(err),
       })

@@ -84,8 +84,15 @@ export function extractEnvDefaults(env) {
   const geminiApiKey = String(env.GEMINI_API_KEY || env.VITE_GEMINI_API_KEY || '').trim()
   const openrouterApiKey = String(env.OPENROUTER_API_KEY || env.VITE_OPENROUTER_API_KEY || '').trim()
   const openaiApiKey = String(env.OPENAI_API_KEY || env.STT_API_KEY || '').trim()
-  const defaultChatId = String(env.TELEGRAM_DEFAULT_CHAT_ID || env.DEFAULT_CHAT_ID || '').trim()
+  const ownerChatId = String(
+    env.TELEGRAM_OWNER_CHAT_ID || env.TELEGRAM_DEFAULT_CHAT_ID || env.DEFAULT_CHAT_ID || '',
+  ).trim()
+  const defaultChatId = ownerChatId
   const relaySecret = String(env.PULSEG2_RELAY_SECRET || '').trim()
+  const allowedOrigins = String(env.PULSEG2_ALLOWED_ORIGINS || '')
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean)
 
   const explicitProvider = String(env.AI_PROVIDER || '').trim().toLowerCase()
   let aiProvider = 'heuristic'
@@ -120,6 +127,7 @@ export function extractEnvDefaults(env) {
 
   return {
     telegramBotToken,
+    ownerChatId,
     defaultChatId,
     aiProvider,
     aiApiKey,
@@ -127,6 +135,7 @@ export function extractEnvDefaults(env) {
     openrouterApiKey,
     openaiApiKey,
     relaySecret,
+    allowedOrigins,
     aiModel,
     vipHandles,
   }

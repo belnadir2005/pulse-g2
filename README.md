@@ -3,7 +3,7 @@
 > **PulseG2 turns urgent Telegram conversations into concise decisions, confirmed replies, and persistent visual reminders on Even Realities G2—without reaching for your phone.**
 >
 > **Heads Up: Even Realities Hackathon** · Primary Track: **`Track 01: Messaging & News`** · Special Prize Target: **`Best Telegram Integration`**  
-> **[▶ Watch 90-Second Demo Video](ADD_YOUTUBE_URL_AFTER_UPLOAD)** · **[📦 Download pulse-g2.ehpk](./pulse-g2.ehpk)**
+> **[▶ Watch Live 2-Minute Demo Video](https://youtu.be/__FwQKx9qJ8)** · **[📦 Download pulse-g2.ehpk](./pulse-g2.ehpk)**
 
 *(Safety notice: designed for stationary glances or brief hands-busy checks while walking—**never for driving**.)*
 
